@@ -240,6 +240,24 @@
                     </div>
                 </div>
             </div>
+
+            <!-- กราฟเปรียบเทียบรายรับ vs ยอดปล่อยกู้จริง -->
+            <div class="bg-white p-5 rounded-2xl border border-slate-100 shadow-sm space-y-4">
+                <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-2">
+                    <div>
+                        <h3 class="font-semibold text-slate-800">เปรียบเทียบรายรับจริง vs ยอดปล่อยกู้</h3>
+                        <p class="text-xs text-slate-500">เปรียบเทียบเงินต้นที่ปล่อยออกไปกับรายรับที่เก็บได้จริง (ตัดต้น + ตัดดอก)</p>
+                    </div>
+                    <div class="flex flex-wrap gap-2 text-xs font-medium">
+                        <span class="px-3 py-1.5 rounded-full bg-indigo-50 text-indigo-700">ปล่อยกู้รวม: <span id="cmp-outflow">฿0.00</span></span>
+                        <span class="px-3 py-1.5 rounded-full bg-emerald-50 text-emerald-700">รายรับรวม: <span id="cmp-inflow">฿0.00</span></span>
+                        <span class="px-3 py-1.5 rounded-full bg-slate-100 text-slate-700">ส่วนต่างสุทธิ: <span id="cmp-net">฿0.00</span></span>
+                    </div>
+                </div>
+                <div class="relative h-64 w-full">
+                    <canvas id="cashflowChart"></canvas>
+                </div>
+            </div>
         </section>
 
         <!-- 2. หน้าแบบฟอร์มเพิ่มรายการ (Add Form) -->
@@ -633,6 +651,7 @@ function response(obj) {
         let gasUrl = localStorage.getItem('loan_gas_url') || '';
         let summaryChartInstance = null;
         let statusChartInstance = null;
+        let cashflowChartInstance = null;
         let autoSyncTimer = null;
 
         // เริ่มต้นการดึงข้อมูลอัตโนมัติทุก 10 วินาที
@@ -1224,6 +1243,62 @@ function response(obj) {
                     maintainAspectRatio: false,
                     cutout: '65%',
                     plugins: { legend: { position: 'bottom' } }
+                }
+            });
+
+            // คำนวณและอัปเดตกราฟเปรียบเทียบรายรับ (ตัดต้น/ตัดดอก) vs ยอดปล่อยกู้จริง
+            let totalPrincipalPaid = 0;
+            let totalInterestPaid = 0;
+            payments.forEach(p => {
+                totalPrincipalPaid += Number(p.principalPaid) || 0;
+                totalInterestPaid += Number(p.interestPaid) || 0;
+            });
+            const totalInflow = totalPrincipalPaid + totalInterestPaid;
+            const netDiff = totalInflow - totalPrincipal;
+
+            document.getElementById('cmp-outflow').innerText = formatCurrency(totalPrincipal);
+            document.getElementById('cmp-inflow').innerText = formatCurrency(totalInflow);
+            const netEl = document.getElementById('cmp-net');
+            netEl.innerText = (netDiff >= 0 ? '+' : '') + formatCurrency(netDiff);
+            netEl.parentElement.className = netDiff >= 0
+                ? 'px-3 py-1.5 rounded-full bg-emerald-100 text-emerald-800'
+                : 'px-3 py-1.5 rounded-full bg-rose-50 text-rose-700';
+
+            const ctxCashflow = document.getElementById('cashflowChart').getContext('2d');
+            if (cashflowChartInstance) cashflowChartInstance.destroy();
+            cashflowChartInstance = new Chart(ctxCashflow, {
+                type: 'bar',
+                data: {
+                    labels: ['ยอดปล่อยกู้ (เงินออก)', 'รายรับจริง (เงินเข้า)'],
+                    datasets: [
+                        {
+                            label: 'เงินต้นปล่อยกู้',
+                            data: [totalPrincipal, 0],
+                            backgroundColor: '#6366f1',
+                            borderRadius: 6
+                        },
+                        {
+                            label: 'ตัดเงินต้น (รับคืน)',
+                            data: [0, totalPrincipalPaid],
+                            backgroundColor: '#0ea5e9',
+                            borderRadius: 6
+                        },
+                        {
+                            label: 'ตัดดอกเบี้ย (กำไรรับ)',
+                            data: [0, totalInterestPaid],
+                            backgroundColor: '#10b981',
+                            borderRadius: 6
+                        }
+                    ]
+                },
+                options: {
+                    responsive: true,
+                    maintainAspectRatio: false,
+                    plugins: { legend: { position: 'bottom' } },
+                    scales: {
+                        x: { stacked: true },
+                        y: { stacked: true, beginAtZero: true }
+                    }
                 }
             });
         }
