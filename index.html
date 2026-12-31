@@ -652,25 +652,6 @@ function response(obj) {
         let summaryChartInstance = null;
         let statusChartInstance = null;
         let cashflowChartInstance = null;
-        let autoSyncTimer = null;
-
-        // เริ่มต้นการดึงข้อมูลอัตโนมัติทุก 10 วินาที
-        function startAutoSync() {
-            if (autoSyncTimer) clearInterval(autoSyncTimer);
-            autoSyncTimer = setInterval(() => {
-                if (sessionStorage.getItem('loan_is_logged_in') === 'true' && gasUrl && !document.hidden) {
-                    fetchData(true);
-                }
-            }, 10000);
-        }
-
-        // หยุดการดึงข้อมูลอัตโนมัติ
-        function stopAutoSync() {
-            if (autoSyncTimer) {
-                clearInterval(autoSyncTimer);
-                autoSyncTimer = null;
-            }
-        }
 
         // แสดงหน้าหลักของแอป
         function showAppUI() {
@@ -700,7 +681,6 @@ function response(obj) {
                 showAppUI();
                 errorMsg.classList.add('hidden');
                 fetchData();
-                startAutoSync();
                 showToast('ยินดีต้อนรับเข้าสู่ระบบ Admin');
             } else {
                 errorMsg.classList.remove('hidden');
@@ -709,7 +689,6 @@ function response(obj) {
 
         // ฟังก์ชันออกจากระบบ
         function logout() {
-            stopAutoSync();
             sessionStorage.removeItem('loan_is_logged_in');
             document.getElementById('login-username').value = '';
             document.getElementById('login-password').value = '';
@@ -747,16 +726,13 @@ function response(obj) {
 
             if (tabId === 'dashboard') {
                 renderDashboard();
-                if (gasUrl) fetchData(true);
             }
             if (tabId === 'list') {
                 renderTable();
-                if (gasUrl) fetchData(true);
             }
             if (tabId === 'payments') {
                 populateLoanDropdown();
                 renderPaymentsTable();
-                if (gasUrl) fetchData(true);
             }
         }
 
@@ -779,8 +755,8 @@ function response(obj) {
             const dot = document.getElementById('db-status-dot');
             const text = document.getElementById('db-status-text');
             if (gasUrl) {
-                dot.className = 'w-2 h-2 rounded-full bg-emerald-500 inline-block animate-pulse';
-                text.innerText = 'เชื่อมต่อ Google Sheet (ซิงค์อัตโนมัติ)';
+                dot.className = 'w-2 h-2 rounded-full bg-emerald-500 inline-block';
+                text.innerText = 'เชื่อมต่อ Google Sheet แล้ว';
             } else {
                 dot.className = 'w-2 h-2 rounded-full bg-amber-400 inline-block';
                 text.innerText = 'ยังไม่เชื่อมต่อ Google Sheet';
@@ -1314,11 +1290,9 @@ function response(obj) {
             localStorage.setItem('loan_gas_url', gasUrl);
             updateDbStatusUI();
             fetchData();
-            startAutoSync();
         }
 
         function clearGasUrl() {
-            stopAutoSync();
             gasUrl = '';
             localStorage.removeItem('loan_gas_url');
             document.getElementById('gas-url-input').value = '';
@@ -1374,7 +1348,6 @@ function response(obj) {
             if (sessionStorage.getItem('loan_is_logged_in') === 'true') {
                 showAppUI();
                 fetchData();
-                startAutoSync();
             } else {
                 hideAppUI();
             }
