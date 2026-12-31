@@ -2,7 +2,7 @@
 <html lang="th">
 <head>
     <meta charset="UTF-8">
-    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
     <title>LoanMaster - ระบบจัดการปล่อยเงินกู้</title>
     <!-- โหลด Tailwind CSS -->
     <script src="https://cdn.tailwindcss.com"></script>
@@ -34,7 +34,11 @@
         }
     </script>
     <style>
-        body { font-family: 'Prompt', sans-serif; }
+        body { font-family: 'Prompt', sans-serif; touch-action: pan-x pan-y; }
+        /* ป้องกัน iOS Safari ซูมอัตโนมัติเมื่อกดพิมพ์ในช่องกรอกข้อมูล */
+        @media screen and (max-width: 768px) {
+            input, select, textarea { font-size: 16px !important; }
+        }
         /* ซ่อน Scrollbar ของบางส่วนแต่ยังเลื่อนได้ */
         .no-scrollbar::-webkit-scrollbar { display: none; }
         .no-scrollbar { -ms-overflow-style: none; scrollbar-width: none; }
@@ -1334,6 +1338,31 @@ function response(obj) {
 
         // เริ่มต้นทำงานเมื่อโหลดหน้าเว็บเสร็จ
         window.addEventListener('DOMContentLoaded', () => {
+            // ป้องกันการซูมบนทุกระบบ (Pinch zoom, Double-tap zoom, Ctrl+Wheel, Ctrl +/-/0)
+            document.addEventListener('gesturestart', (e) => e.preventDefault(), { passive: false });
+            document.addEventListener('gesturechange', (e) => e.preventDefault(), { passive: false });
+            document.addEventListener('gestureend', (e) => e.preventDefault(), { passive: false });
+            document.addEventListener('touchmove', (e) => {
+                if (e.touches && e.touches.length > 1) e.preventDefault();
+                if (e.scale !== undefined && e.scale !== 1) e.preventDefault();
+            }, { passive: false });
+            let lastTouchEnd = 0;
+            document.addEventListener('touchend', (e) => {
+                const now = Date.now();
+                if (now - lastTouchEnd <= 300) {
+                    e.preventDefault();
+                }
+                lastTouchEnd = now;
+            }, { passive: false });
+            document.addEventListener('wheel', (e) => {
+                if (e.ctrlKey || e.metaKey) e.preventDefault();
+            }, { passive: false });
+            document.addEventListener('keydown', (e) => {
+                if ((e.ctrlKey || e.metaKey) && (e.key === '+' || e.key === '-' || e.key === '=' || e.key === '0')) {
+                    e.preventDefault();
+                }
+            });
+
             const loanDateInput = document.getElementById('loanDate');
             if (loanDateInput) loanDateInput.valueAsDate = new Date();
             const payDateInput = document.getElementById('pay-date');
