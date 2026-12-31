@@ -1,0 +1,974 @@
+<!DOCTYPE html>
+<html lang="th">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>LoanMaster - ระบบจัดการปล่อยเงินกู้</title>
+    <!-- โหลด Tailwind CSS -->
+    <script src="https://cdn.tailwindcss.com"></script>
+    <!-- โหลด Chart.js สำหรับสร้างกราฟ -->
+    <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
+    <!-- โหลด Font Awesome สำหรับไอคอน -->
+    <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css">
+    <!-- โหลดฟอนต์ Prompt จาก Google Fonts เพื่อความสวยงามสำหรับภาษาไทย -->
+    <link href="https://fonts.googleapis.com/css2?family=Prompt:wght@300;400;500;600;700&display=swap" rel="stylesheet">
+    
+    <script>
+        tailwind.config = {
+            theme: {
+                extend: {
+                    fontFamily: {
+                        sans: ['Prompt', 'sans-serif'],
+                    },
+                    colors: {
+                        brand: {
+                            50: '#eef2ff',
+                            100: '#e0e7ff',
+                            500: '#6366f1',
+                            600: '#4f46e5',
+                            700: '#4338ca',
+                        }
+                    }
+                }
+            }
+        }
+    </script>
+    <style>
+        body { font-family: 'Prompt', sans-serif; }
+        /* ซ่อน Scrollbar ของบางส่วนแต่ยังเลื่อนได้ */
+        .no-scrollbar::-webkit-scrollbar { display: none; }
+        .no-scrollbar { -ms-overflow-style: none; scrollbar-width: none; }
+        /* พื้นหลังโทนสีทันสมัยพร้อมแสงไล่ระดับ */
+        .modern-bg {
+            background-color: #f8fafc;
+            background-image: 
+                radial-gradient(at 0% 0%, rgba(99, 102, 241, 0.14) 0px, transparent 50%),
+                radial-gradient(at 100% 0%, rgba(16, 185, 129, 0.10) 0px, transparent 50%),
+                radial-gradient(at 100% 100%, rgba(139, 92, 246, 0.12) 0px, transparent 50%),
+                radial-gradient(at 0% 100%, rgba(56, 189, 248, 0.10) 0px, transparent 50%);
+            background-attachment: fixed;
+        }
+        /* พื้นหลังหน้า Login แบบ Dark Mesh */
+        .login-modern-bg {
+            background: linear-gradient(135deg, #0f172a 0%, #1e1b4b 50%, #0f172a 100%);
+        }
+        /* อนิเมชันลูกแก้วแสงลอยนุ่มๆ */
+        @keyframes float-blob {
+            0%, 100% { transform: translate(0, 0) scale(1); }
+            50% { transform: translate(20px, -25px) scale(1.06); }
+        }
+        .animate-blob {
+            animation: float-blob 12s infinite ease-in-out;
+        }
+    </style>
+</head>
+<body class="modern-bg text-slate-800 min-h-screen flex flex-col">
+
+    <!-- หน้าเข้าสู่ระบบ (Login Overlay) -->
+    <div id="login-screen" class="fixed inset-0 z-50 login-modern-bg flex items-center justify-center p-4 overflow-hidden">
+        <!-- ลูกเล่นแสงเบลอพื้นหลังหน้า Login -->
+        <div class="absolute -top-24 -left-24 w-96 h-96 bg-indigo-500/30 rounded-full blur-3xl animate-blob pointer-events-none"></div>
+        <div class="absolute -bottom-24 -right-24 w-96 h-96 bg-emerald-500/20 rounded-full blur-3xl animate-blob pointer-events-none" style="animation-delay: -5s;"></div>
+        <div class="absolute top-1/2 left-1/2 -translate-x-1/2 -translate-y-1/2 w-80 h-80 bg-violet-500/20 rounded-full blur-3xl pointer-events-none"></div>
+
+        <div class="relative z-10 bg-white/95 backdrop-blur-xl w-full max-w-sm rounded-3xl shadow-2xl overflow-hidden border border-white/20">
+            <div class="bg-gradient-to-br from-brand-600 to-violet-600 p-6 text-center text-white">
+                <div class="w-16 h-16 bg-white/20 rounded-2xl flex items-center justify-center mx-auto mb-3 backdrop-blur-sm shadow-inner">
+                    <i class="fa-solid fa-lock text-3xl"></i>
+                </div>
+                <h2 class="text-xl font-bold tracking-wide">เข้าสู่ระบบ LoanMaster</h2>
+                <p class="text-brand-100 text-xs mt-1">กรุณาลงชื่อเข้าใช้เพื่อจัดการข้อมูลเงินกู้</p>
+            </div>
+            <form onsubmit="handleLogin(event)" class="p-6 space-y-4">
+                <div>
+                    <label class="block text-sm font-medium text-slate-700 mb-1">ชื่อผู้ใช้ (Username)</label>
+                    <div class="relative">
+                        <i class="fa-solid fa-user absolute left-3.5 top-3 text-slate-400"></i>
+                        <input type="text" id="login-username" required placeholder="Admin"
+                            class="w-full pl-10 pr-4 py-2.5 rounded-xl border border-slate-300 focus:ring-2 focus:ring-brand-500 outline-none text-sm">
+                    </div>
+                </div>
+                <div>
+                    <label class="block text-sm font-medium text-slate-700 mb-1">รหัสผ่าน (Password)</label>
+                    <div class="relative">
+                        <i class="fa-solid fa-key absolute left-3.5 top-3 text-slate-400"></i>
+                        <input type="password" id="login-password" required placeholder="•••••"
+                            class="w-full pl-10 pr-4 py-2.5 rounded-xl border border-slate-300 focus:ring-2 focus:ring-brand-500 outline-none text-sm">
+                    </div>
+                </div>
+                <p id="login-error" class="hidden text-xs text-red-500 text-center bg-red-50 py-2 rounded-lg">
+                    <i class="fa-solid fa-circle-exclamation mr-1"></i> ชื่อผู้ใช้หรือรหัสผ่านไม่ถูกต้อง
+                </p>
+                <button type="submit" class="w-full py-3 bg-brand-600 hover:bg-brand-700 text-white font-semibold rounded-xl shadow-md transition-colors">
+                    เข้าสู่ระบบ
+                </button>
+            </form>
+        </div>
+    </div>
+
+    <!-- แถบนำทางด้านบน (Navbar) -->
+    <nav id="app-navbar" class="hidden bg-white/80 backdrop-blur-md border-b border-slate-200/80 sticky top-0 z-30 shadow-sm">
+        <div class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
+            <div class="flex justify-between h-16 items-center">
+                <div class="flex items-center space-x-3">
+                    <div class="bg-brand-600 text-white p-2 rounded-xl shadow-md">
+                        <i class="fa-solid fa-hand-holding-dollar text-xl"></i>
+                    </div>
+                    <div>
+                        <h1 class="font-bold text-lg sm:text-xl text-slate-900 leading-tight">LoanMaster</h1>
+                        <p class="text-[10px] sm:text-xs text-slate-500 flex items-center gap-1">
+                            <span id="db-status-dot" class="w-2 h-2 rounded-full bg-amber-400 inline-block"></span>
+                            <span id="db-status-text">โหมดทดลอง (LocalStorage)</span>
+                        </p>
+                    </div>
+                </div>
+                
+                <!-- เมนูสำหรับหน้าจอใหญ่ -->
+                <div class="hidden md:flex space-x-1 bg-slate-100 p-1 rounded-xl">
+                    <button onclick="switchTab('dashboard')" id="nav-dashboard" class="tab-btn px-4 py-2 rounded-lg text-sm font-medium transition-all bg-white text-brand-600 shadow-sm">
+                        <i class="fa-solid fa-chart-pie mr-1.5"></i> แดชบอร์ด
+                    </button>
+                    <button onclick="switchTab('add')" id="nav-add" class="tab-btn px-4 py-2 rounded-lg text-sm font-medium transition-all text-slate-600 hover:text-slate-900">
+                        <i class="fa-solid fa-plus-circle mr-1.5"></i> ปล่อยกู้ใหม่
+                    </button>
+                    <button onclick="switchTab('list')" id="nav-list" class="tab-btn px-4 py-2 rounded-lg text-sm font-medium transition-all text-slate-600 hover:text-slate-900">
+                        <i class="fa-solid fa-list-check mr-1.5"></i> รายการทั้งหมด
+                    </button>
+                    <button onclick="switchTab('settings')" id="nav-settings" class="tab-btn px-4 py-2 rounded-lg text-sm font-medium transition-all text-slate-600 hover:text-slate-900">
+                        <i class="fa-solid fa-database mr-1.5"></i> ตั้งค่า Google Sheet
+                    </button>
+                </div>
+
+                <!-- ปุ่มรีเฟรชข้อมูล -->
+                <div class="flex items-center space-x-1">
+                    <button onclick="fetchData()" class="p-2 text-slate-500 hover:text-brand-600 hover:bg-brand-50 rounded-lg transition-colors" title="ซิงค์ข้อมูล">
+                        <i id="sync-icon" class="fa-solid fa-rotate text-lg"></i>
+                    </button>
+                    <button onclick="logout()" class="p-2 text-slate-500 hover:text-red-600 hover:bg-red-50 rounded-lg transition-colors" title="ออกจากระบบ">
+                        <i class="fa-solid fa-right-from-bracket text-lg"></i>
+                    </button>
+                </div>
+            </div>
+        </div>
+    </nav>
+
+    <!-- เนื้อหาหลัก -->
+    <main id="app-main" class="hidden flex-grow max-w-7xl w-full mx-auto px-4 sm:px-6 lg:px-8 py-6 pb-24 md:pb-8">
+
+        <!-- 1. หน้าแดชบอร์ด (Dashboard) -->
+        <section id="tab-dashboard" class="space-y-6">
+            <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-2">
+                <h2 class="text-xl font-bold text-slate-800">สรุปภาพรวมการปล่อยกู้</h2>
+                <button onclick="switchTab('add')" class="inline-flex items-center justify-center px-4 py-2 bg-brand-600 hover:bg-brand-700 text-white text-sm font-medium rounded-xl shadow-sm transition-colors">
+                    <i class="fa-solid fa-plus mr-2"></i> บันทึกรายการใหม่
+                </button>
+            </div>
+
+            <!-- การ์ดสรุปตัวเลข -->
+            <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
+                <div class="bg-white p-5 rounded-2xl border border-slate-100 shadow-sm hover:shadow-md transition-shadow">
+                    <div class="flex justify-between items-start">
+                        <div>
+                            <p class="text-sm font-medium text-slate-500">เงินต้นปล่อยกู้รวม</p>
+                            <h3 class="text-2xl font-bold text-slate-900 mt-1" id="stat-total-principal">฿0.00</h3>
+                        </div>
+                        <div class="p-3 bg-blue-50 text-blue-600 rounded-xl">
+                            <i class="fa-solid fa-wallet text-xl"></i>
+                        </div>
+                    </div>
+                    <p class="text-xs text-slate-400 mt-3" id="stat-total-count">จากทั้งหมด 0 สัญญา</p>
+                </div>
+
+                <div class="bg-white p-5 rounded-2xl border border-slate-100 shadow-sm hover:shadow-md transition-shadow">
+                    <div class="flex justify-between items-start">
+                        <div>
+                            <p class="text-sm font-medium text-slate-500">ดอกเบี้ยที่คาดว่าจะได้</p>
+                            <h3 class="text-2xl font-bold text-emerald-600 mt-1" id="stat-total-interest">฿0.00</h3>
+                        </div>
+                        <div class="p-3 bg-emerald-50 text-emerald-600 rounded-xl">
+                            <i class="fa-solid fa-chart-line text-xl"></i>
+                        </div>
+                    </div>
+                    <p class="text-xs text-emerald-600/80 mt-3 font-medium">คำนวณจากดอกเบี้ยทั้งหมด</p>
+                </div>
+
+                <div class="bg-white p-5 rounded-2xl border border-slate-100 shadow-sm hover:shadow-md transition-shadow">
+                    <div class="flex justify-between items-start">
+                        <div>
+                            <p class="text-sm font-medium text-slate-500">ยอดรวมรับชำระคืนแล้ว</p>
+                            <h3 class="text-2xl font-bold text-indigo-600 mt-1" id="stat-collected">฿0.00</h3>
+                        </div>
+                        <div class="p-3 bg-indigo-50 text-indigo-600 rounded-xl">
+                            <i class="fa-solid fa-circle-check text-xl"></i>
+                        </div>
+                    </div>
+                    <p class="text-xs text-slate-400 mt-3" id="stat-paid-count">ปิดยอดแล้ว 0 สัญญา</p>
+                </div>
+
+                <div class="bg-white p-5 rounded-2xl border border-slate-100 shadow-sm hover:shadow-md transition-shadow">
+                    <div class="flex justify-between items-start">
+                        <div>
+                            <p class="text-sm font-medium text-slate-500">ยอดค้างรับ (ต้น+ดอก)</p>
+                            <h3 class="text-2xl font-bold text-amber-600 mt-1" id="stat-pending">฿0.00</h3>
+                        </div>
+                        <div class="p-3 bg-amber-50 text-amber-600 rounded-xl">
+                            <i class="fa-solid fa-clock text-xl"></i>
+                        </div>
+                    </div>
+                    <p class="text-xs text-slate-400 mt-3" id="stat-active-count">อยู่ระหว่างดำเนินการ 0 สัญญา</p>
+                </div>
+            </div>
+
+            <!-- กราฟและรายการล่าสุด -->
+            <div class="grid grid-cols-1 lg:grid-cols-3 gap-6">
+                <!-- กราฟแท่งเปรียบเทียบเงินต้น vs ดอกเบี้ย -->
+                <div class="lg:col-span-2 bg-white p-5 rounded-2xl border border-slate-100 shadow-sm">
+                    <h3 class="font-semibold text-slate-800 mb-4">สัดส่วนเงินต้นและดอกเบี้ย (แยกตามสถานะ)</h3>
+                    <div class="relative h-64 w-full">
+                        <canvas id="summaryChart"></canvas>
+                    </div>
+                </div>
+
+                <!-- กราฟวงกลมสถานะสัญญา -->
+                <div class="bg-white p-5 rounded-2xl border border-slate-100 shadow-sm flex flex-col">
+                    <h3 class="font-semibold text-slate-800 mb-4">สถานะสัญญาเงินกู้</h3>
+                    <div class="relative h-56 w-full flex-grow flex items-center justify-center">
+                        <canvas id="statusChart"></canvas>
+                    </div>
+                </div>
+            </div>
+        </section>
+
+        <!-- 2. หน้าแบบฟอร์มเพิ่มรายการ (Add Form) -->
+        <section id="tab-add" class="hidden max-w-2xl mx-auto">
+            <div class="bg-white rounded-2xl border border-slate-100 shadow-sm overflow-hidden">
+                <div class="bg-brand-600 px-6 py-4 text-white">
+                    <h2 class="text-lg font-bold flex items-center gap-2">
+                        <i class="fa-solid fa-file-signature"></i> บันทึกรายการปล่อยเงินกู้ใหม่
+                    </h2>
+                    <p class="text-brand-100 text-xs mt-0.5">กรอกรายละเอียดเพื่อคำนวณดอกเบี้ยและบันทึกลงฐานข้อมูล</p>
+                </div>
+
+                <form id="loan-form" onsubmit="handleFormSubmit(event)" class="p-6 space-y-5">
+                    <div class="grid grid-cols-1 sm:grid-cols-2 gap-4">
+                        <div class="sm:col-span-2">
+                            <label class="block text-sm font-medium text-slate-700 mb-1">ชื่อ-นามสกุล ผู้กู้ <span class="text-red-500">*</span></label>
+                            <input type="text" id="borrowerName" required placeholder="เช่น นายสมชาย ใจดี"
+                                class="w-full px-4 py-2.5 rounded-xl border border-slate-300 focus:ring-2 focus:ring-brand-500 focus:border-brand-500 outline-none transition-all">
+                        </div>
+
+                        <div>
+                            <label class="block text-sm font-medium text-slate-700 mb-1">จำนวนเงินที่กู้ (บาท) <span class="text-red-500">*</span></label>
+                            <input type="number" id="principal" required min="1" step="0.01" placeholder="10000" oninput="calculatePreview()"
+                                class="w-full px-4 py-2.5 rounded-xl border border-slate-300 focus:ring-2 focus:ring-brand-500 focus:border-brand-500 outline-none transition-all">
+                        </div>
+
+                        <div>
+                            <label class="block text-sm font-medium text-slate-700 mb-1">อัตราดอกเบี้ย (ร้อยละ %) <span class="text-red-500">*</span></label>
+                            <input type="number" id="interestRate" required min="0" step="0.01" placeholder="10" oninput="calculatePreview()"
+                                class="w-full px-4 py-2.5 rounded-xl border border-slate-300 focus:ring-2 focus:ring-brand-500 focus:border-brand-500 outline-none transition-all">
+                        </div>
+
+                        <div>
+                            <label class="block text-sm font-medium text-slate-700 mb-1">วันที่ปล่อยกู้ <span class="text-red-500">*</span></label>
+                            <input type="date" id="loanDate" required
+                                class="w-full px-4 py-2.5 rounded-xl border border-slate-300 focus:ring-2 focus:ring-brand-500 focus:border-brand-500 outline-none transition-all">
+                        </div>
+
+                        <div>
+                            <label class="block text-sm font-medium text-slate-700 mb-1">เบอร์โทรศัพท์ / ช่องทางติดต่อ</label>
+                            <input type="tel" id="phone" placeholder="08x-xxx-xxxx"
+                                class="w-full px-4 py-2.5 rounded-xl border border-slate-300 focus:ring-2 focus:ring-brand-500 focus:border-brand-500 outline-none transition-all">
+                        </div>
+
+                        <div class="sm:col-span-2">
+                            <label class="block text-sm font-medium text-slate-700 mb-1">หมายเหตุเพิ่มเติม</label>
+                            <textarea id="note" rows="2" placeholder="รายละเอียดการผ่อนชำระ หรือหลักทรัพย์ค้ำประกัน..."
+                                class="w-full px-4 py-2.5 rounded-xl border border-slate-300 focus:ring-2 focus:ring-brand-500 focus:border-brand-500 outline-none transition-all"></textarea>
+                        </div>
+                    </div>
+
+                    <!-- กล่องแสดงผลการคำนวณล่วงหน้า -->
+                    <div class="bg-slate-50 p-4 rounded-xl border border-slate-200 space-y-2">
+                        <p class="text-xs font-semibold text-slate-500 uppercase tracking-wider">สรุปยอดคำนวณอัตโนมัติ (แบบคงที่ Flat Rate)</p>
+                        <div class="flex justify-between text-sm">
+                            <span class="text-slate-600">เงินต้น:</span>
+                            <span class="font-medium" id="preview-principal">฿0.00</span>
+                        </div>
+                        <div class="flex justify-between text-sm">
+                            <span class="text-slate-600">ดอกเบี้ย (<span id="preview-rate">0</span>%):</span>
+                            <span class="font-medium text-emerald-600" id="preview-interest">฿0.00</span>
+                        </div>
+                        <div class="border-t border-slate-200 pt-2 flex justify-between items-center">
+                            <span class="font-semibold text-slate-800">ยอดรวมต้องชำระคืนทั้งหมด:</span>
+                            <span class="text-xl font-bold text-brand-600" id="preview-total">฿0.00</span>
+                        </div>
+                    </div>
+
+                    <div class="flex gap-3 pt-2">
+                        <button type="button" onclick="resetForm()" class="flex-1 px-4 py-3 border border-slate-300 text-slate-700 font-medium rounded-xl hover:bg-slate-50 transition-colors">
+                            ล้างข้อมูล
+                        </button>
+                        <button type="submit" id="submit-btn" class="flex-1 px-4 py-3 bg-brand-600 hover:bg-brand-700 text-white font-medium rounded-xl shadow-sm transition-colors flex items-center justify-center gap-2">
+                            <i class="fa-solid fa-save"></i> บันทึกข้อมูล
+                        </button>
+                    </div>
+                </form>
+            </div>
+        </section>
+
+        <!-- 3. หน้าตารางรายการทั้งหมด (List) -->
+        <section id="tab-list" class="hidden space-y-4">
+            <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-3 bg-white p-4 rounded-2xl border border-slate-100 shadow-sm">
+                <div class="relative flex-grow max-w-md">
+                    <i class="fa-solid fa-search absolute left-3.5 top-3 text-slate-400"></i>
+                    <input type="text" id="search-input" onkeyup="renderTable()" placeholder="ค้นหาชื่อผู้กู้ หรือเบอร์โทร..."
+                        class="w-full pl-10 pr-4 py-2 rounded-xl border border-slate-200 focus:ring-2 focus:ring-brand-500 outline-none text-sm">
+                </div>
+                <select id="filter-status" onchange="renderTable()" class="px-4 py-2 rounded-xl border border-slate-200 bg-white text-sm outline-none focus:ring-2 focus:ring-brand-500">
+                    <option value="all">สถานะทั้งหมด</option>
+                    <option value="active">กำลังดำเนินการ (ค้างชำระ)</option>
+                    <option value="paid">ชำระคืนแล้ว</option>
+                </select>
+            </div>
+
+            <div class="bg-white rounded-2xl border border-slate-100 shadow-sm overflow-hidden">
+                <div class="overflow-x-auto">
+                    <table class="w-full text-left border-collapse">
+                        <thead>
+                            <tr class="bg-slate-50 border-b border-slate-200 text-xs uppercase text-slate-500 font-semibold">
+                                <th class="px-4 py-3.5">วันที่กู้</th>
+                                <th class="px-4 py-3.5">ผู้กู้</th>
+                                <th class="px-4 py-3.5 text-right">เงินต้น</th>
+                                <th class="px-4 py-3.5 text-center">ดอกเบี้ย (%)</th>
+                                <th class="px-4 py-3.5 text-right">ยอดดอกเบี้ย</th>
+                                <th class="px-4 py-3.5 text-right">ยอดรวมคืน</th>
+                                <th class="px-4 py-3.5 text-center">สถานะ</th>
+                                <th class="px-4 py-3.5 text-center">จัดการ</th>
+                            </tr>
+                        </thead>
+                        <tbody id="loan-table-body" class="divide-y divide-slate-100 text-sm">
+                            <!-- แถวข้อมูลจะถูกสร้างด้วย JavaScript -->
+                        </tbody>
+                    </table>
+                </div>
+                <div id="empty-state" class="hidden py-12 text-center text-slate-400">
+                    <i class="fa-solid fa-folder-open text-4xl mb-2"></i>
+                    <p>ไม่พบรายการเงินกู้</p>
+                </div>
+            </div>
+        </section>
+
+        <!-- 4. หน้าตั้งค่าและโค้ด Google Sheet (Settings) -->
+        <section id="tab-settings" class="hidden max-w-4xl mx-auto space-y-6">
+            <div class="bg-white p-6 rounded-2xl border border-slate-100 shadow-sm space-y-4">
+                <h2 class="text-lg font-bold text-slate-800 flex items-center gap-2">
+                    <i class="fa-brands fa-google-drive text-emerald-600"></i> เชื่อมต่อฐานข้อมูล Google Sheet
+                </h2>
+                <p class="text-sm text-slate-600">
+                    นำลิงก์ <strong>Web App URL</strong> ที่ได้จากการ Deploy Google Apps Script มาวางที่นี่เพื่อให้แอปบันทึกลง Google Sheet ของคุณโดยตรง
+                </p>
+                <div class="flex flex-col sm:flex-row gap-2">
+                    <input type="url" id="gas-url-input" placeholder="https://script.google.com/macros/s/....../exec"
+                        class="flex-grow px-4 py-2.5 rounded-xl border border-slate-300 focus:ring-2 focus:ring-brand-500 outline-none text-sm">
+                    <button onclick="saveGasUrl()" class="px-5 py-2.5 bg-emerald-600 hover:bg-emerald-700 text-white font-medium rounded-xl text-sm transition-colors whitespace-nowrap">
+                        <i class="fa-solid fa-link mr-1"></i> บันทึกและเชื่อมต่อ
+                    </button>
+                </div>
+                <div class="flex justify-end">
+                    <button onclick="clearGasUrl()" class="text-xs text-red-500 hover:underline">ยกเลิกการเชื่อมต่อ (กลับไปใช้โหมดทดลอง)</button>
+                </div>
+            </div>
+
+            <!-- ขั้นตอนการติดตั้ง -->
+            <div class="bg-white p-6 rounded-2xl border border-slate-100 shadow-sm space-y-4">
+                <h3 class="font-bold text-slate-800">ขั้นตอนการสร้าง Google Sheet เป็น Database (ทำครั้งเดียว)</h3>
+                <ol class="list-decimal list-inside space-y-2 text-sm text-slate-600">
+                    <li>สร้างไฟล์ <strong>Google Sheet</strong> ใหม่ ตั้งชื่อตามต้องการ</li>
+                    <li>ที่แถวแรก (Row 1) สร้างหัวตารางตามลำดับดังนี้: <br>
+                        <code class="bg-slate-100 px-2 py-0.5 rounded text-xs text-slate-800 mt-1 inline-block">id | date | name | phone | principal | rate | interest | total | status | note</code>
+                    </li>
+                    <li>ไปที่เมนู <strong>ส่วนขยาย (Extensions) &gt; Apps Script</strong></li>
+                    <li>ลบโค้ดเดิมออกทั้งหมด แล้วคัดลอกโค้ดด้านล่างนี้ไปวาง</li>
+                    <li>กดปุ่ม <strong>ทำให้ใช้งานได้ (Deploy) &gt; การทำให้ใช้งานได้ใหม่ (New deployment)</strong></li>
+                    <li>เลือกประเภทเป็น <strong>เว็บแอป (Web app)</strong> และตั้งค่า <em>ผู้มีสิทธิ์เข้าถึง (Who has access)</em> เป็น <strong>ทุกคน (Anyone)</strong></li>
+                    <li>กด Deploy และคัดลอก <strong>URL ของเว็บแอป</strong> มาวางในช่องด้านบน</li>
+                </ol>
+
+                <div class="relative mt-4">
+                    <div class="flex justify-between items-center bg-slate-800 text-slate-300 px-4 py-2 rounded-t-xl text-xs">
+                        <span>Google Apps Script (Code.gs)</span>
+                        <button onclick="copyGasCode()" class="hover:text-white flex items-center gap-1 bg-slate-700 px-2.5 py-1 rounded">
+                            <i class="fa-regular fa-copy"></i> คัดลอกโค้ด
+                        </button>
+                    </div>
+                    <pre id="gas-code-block" class="bg-slate-900 text-emerald-400 p-4 rounded-b-xl text-xs overflow-x-auto leading-relaxed">function doGet(e) {
+  var sheet = SpreadsheetApp.getActiveSpreadsheet().getSheets()[0];
+  var data = sheet.getDataRange().getValues();
+  var headers = data[0];
+  var result = [];
+  for (var i = 1; i &lt; data.length; i++) {
+    var row = data[i];
+    if (!row[0]) continue;
+    var obj = {};
+    for (var j = 0; j &lt; headers.length; j++) {
+      obj[headers[j]] = row[j];
+    }
+    result.push(obj);
+  }
+  return ContentService.createTextOutput(JSON.stringify(result))
+    .setMimeType(ContentService.MimeType.JSON);
+}
+
+function doPost(e) {
+  var sheet = SpreadsheetApp.getActiveSpreadsheet().getSheets()[0];
+  var body = JSON.parse(e.postData.contents);
+  
+  if (body.action === 'add') {
+    var d = body.data;
+    sheet.appendRow([
+      d.id, d.date, d.name, d.phone, d.principal, 
+      d.rate, d.interest, d.total, d.status, d.note
+    ]);
+    return response({ success: true, message: 'Added' });
+  }
+  
+  if (body.action === 'toggleStatus') {
+    var data = sheet.getDataRange().getValues();
+    for (var i = 1; i &lt; data.length; i++) {
+      if (String(data[i][0]) === String(body.id)) {
+        sheet.getRange(i + 1, 9).setValue(body.status);
+        return response({ success: true, message: 'Updated' });
+      }
+    }
+  }
+  
+  if (body.action === 'delete') {
+    var data = sheet.getDataRange().getValues();
+    for (var i = 1; i &lt; data.length; i++) {
+      if (String(data[i][0]) === String(body.id)) {
+        sheet.deleteRow(i + 1);
+        return response({ success: true, message: 'Deleted' });
+      }
+    }
+  }
+  return response({ success: false, message: 'Action not found' });
+}
+
+function response(obj) {
+  return ContentService.createTextOutput(JSON.stringify(obj))
+    .setMimeType(ContentService.MimeType.JSON);
+}</pre>
+                </div>
+            </div>
+        </section>
+
+    </main>
+
+    <!-- แถบเมนูด้านล่างสำหรับมือถือ (Bottom Navigation) -->
+    <div id="app-bottom-nav" class="hidden md:hidden fixed bottom-0 left-0 right-0 bg-white border-t border-slate-200 flex justify-around items-center py-2 px-1 z-30 shadow-lg">
+        <button onclick="switchTab('dashboard')" id="m-nav-dashboard" class="m-tab-btn flex flex-col items-center p-2 text-brand-600">
+            <i class="fa-solid fa-chart-pie text-lg"></i>
+            <span class="text-[10px] mt-1 font-medium">แดชบอร์ด</span>
+        </button>
+        <button onclick="switchTab('add')" id="m-nav-add" class="m-tab-btn flex flex-col items-center p-2 text-slate-500">
+            <i class="fa-solid fa-plus-circle text-lg"></i>
+            <span class="text-[10px] mt-1 font-medium">ปล่อยกู้</span>
+        </button>
+        <button onclick="switchTab('list')" id="m-nav-list" class="m-tab-btn flex flex-col items-center p-2 text-slate-500">
+            <i class="fa-solid fa-list-check text-lg"></i>
+            <span class="text-[10px] mt-1 font-medium">รายการ</span>
+        </button>
+        <button onclick="switchTab('settings')" id="m-nav-settings" class="m-tab-btn flex flex-col items-center p-2 text-slate-500">
+            <i class="fa-solid fa-database text-lg"></i>
+            <span class="text-[10px] mt-1 font-medium">ตั้งค่า DB</span>
+        </button>
+    </div>
+
+    <!-- กล่องข้อความแจ้งเตือน (Toast Notification) -->
+    <div id="toast" class="fixed top-20 right-4 z-50 transform transition-all duration-300 translate-x-full opacity-0 pointer-events-none">
+        <div class="bg-slate-800 text-white px-5 py-3 rounded-xl shadow-lg flex items-center gap-3 text-sm">
+            <i id="toast-icon" class="fa-solid fa-circle-check text-emerald-400"></i>
+            <span id="toast-msg">บันทึกข้อมูลสำเร็จ</span>
+        </div>
+    </div>
+
+    <script>
+        // ตัวแปรสถานะของแอป
+        let loans = [];
+        let gasUrl = localStorage.getItem('loan_gas_url') || '';
+        let summaryChartInstance = null;
+        let statusChartInstance = null;
+
+        // ข้อมูลตัวอย่างเริ่มต้น (ใช้กรณีเปิดครั้งแรกในโหมดทดลอง)
+        const mockData = [
+            { id: 'LN-1001', date: '2026-12-01', name: 'สมชาย ใจดี', phone: '081-234-5678', principal: 10000, rate: 10, interest: 1000, total: 11000, status: 'paid', note: 'คืนครบแล้ว' },
+            { id: 'LN-1002', date: '2026-12-15', name: 'สมหญิง รักเรียน', phone: '089-876-5432', principal: 25000, rate: 8, interest: 2000, total: 27000, status: 'active', note: 'ผ่อนชำระรายเดือน' },
+            { id: 'LN-1003', date: '2026-12-20', name: 'วิชัย การช่าง', phone: '086-111-2222', principal: 15000, rate: 12, interest: 1800, total: 16800, status: 'active', note: '' }
+        ];
+
+        // เริ่มต้นทำงานเมื่อโหลดหน้าเว็บเสร็จ
+        window.onload = function() {
+            // ตรวจสอบสถานะการเข้าสู่ระบบ
+            if (sessionStorage.getItem('loan_is_logged_in') === 'true') {
+                showAppUI();
+            }
+            // ตั้งค่าวันที่เริ่มต้นเป็นวันนี้
+            document.getElementById('loanDate').valueAsDate = new Date();
+            document.getElementById('gas-url-input').value = gasUrl;
+            updateDbStatusUI();
+            if (sessionStorage.getItem('loan_is_logged_in') === 'true') {
+                fetchData();
+            }
+        };
+
+        // แสดงหน้าหลักของแอป
+        function showAppUI() {
+            document.getElementById('login-screen').classList.add('hidden');
+            document.getElementById('app-navbar').classList.remove('hidden');
+            document.getElementById('app-main').classList.remove('hidden');
+            document.getElementById('app-bottom-nav').classList.remove('hidden');
+        }
+
+        // ซ่อนหน้าหลักของแอป
+        function hideAppUI() {
+            document.getElementById('login-screen').classList.remove('hidden');
+            document.getElementById('app-navbar').classList.add('hidden');
+            document.getElementById('app-main').classList.add('hidden');
+            document.getElementById('app-bottom-nav').classList.add('hidden');
+        }
+
+        // ฟังก์ชันเข้าสู่ระบบ
+        function handleLogin(e) {
+            e.preventDefault();
+            const user = document.getElementById('login-username').value.trim();
+            const pass = document.getElementById('login-password').value;
+            const errorMsg = document.getElementById('login-error');
+
+            if (user === 'Admin' && pass === '00000') {
+                sessionStorage.setItem('loan_is_logged_in', 'true');
+                showAppUI();
+                errorMsg.classList.add('hidden');
+                fetchData();
+                showToast('ยินดีต้อนรับเข้าสู่ระบบ Admin');
+            } else {
+                errorMsg.classList.remove('hidden');
+            }
+        }
+
+        // ฟังก์ชันออกจากระบบ
+        function logout() {
+            sessionStorage.removeItem('loan_is_logged_in');
+            document.getElementById('login-username').value = '';
+            document.getElementById('login-password').value = '';
+            document.getElementById('login-error').classList.add('hidden');
+            hideAppUI();
+            showToast('ออกจากระบบเรียบร้อยแล้ว');
+        }
+
+        // สลับหน้าแท็บ
+        function switchTab(tabId) {
+            // ซ่อนทุก Section
+            ['dashboard', 'add', 'list', 'settings'].forEach(id => {
+                document.getElementById(`tab-${id}`).classList.add('hidden');
+            });
+            // แสดง Section ที่เลือก
+            document.getElementById(`tab-${tabId}`).classList.remove('hidden');
+
+            // อัปเดตปุ่ม Desktop
+            document.querySelectorAll('.tab-btn').forEach(btn => {
+                btn.className = 'tab-btn px-4 py-2 rounded-lg text-sm font-medium transition-all text-slate-600 hover:text-slate-900';
+            });
+            const activeDesktop = document.getElementById(`nav-${tabId}`);
+            if (activeDesktop) {
+                activeDesktop.className = 'tab-btn px-4 py-2 rounded-lg text-sm font-medium transition-all bg-white text-brand-600 shadow-sm';
+            }
+
+            // อัปเดตปุ่ม Mobile
+            document.querySelectorAll('.m-tab-btn').forEach(btn => {
+                btn.className = 'm-tab-btn flex flex-col items-center p-2 text-slate-500';
+            });
+            const activeMobile = document.getElementById(`m-nav-${tabId}`);
+            if (activeMobile) {
+                activeMobile.className = 'm-tab-btn flex flex-col items-center p-2 text-brand-600';
+            }
+
+            if (tabId === 'dashboard') renderDashboard();
+            if (tabId === 'list') renderTable();
+        }
+
+        // แสดง Toast แจ้งเตือน
+        function showToast(msg, isError = false) {
+            const toast = document.getElementById('toast');
+            const icon = document.getElementById('toast-icon');
+            document.getElementById('toast-msg').innerText = msg;
+            
+            icon.className = isError ? 'fa-solid fa-circle-exclamation text-red-400' : 'fa-solid fa-circle-check text-emerald-400';
+            toast.classList.remove('translate-x-full', 'opacity-0');
+            
+            setTimeout(() => {
+                toast.classList.add('translate-x-full', 'opacity-0');
+            }, 3000);
+        }
+
+        // อัปเดตสถานะการเชื่อมต่อฐานข้อมูลที่มุมบนซ้าย
+        function updateDbStatusUI() {
+            const dot = document.getElementById('db-status-dot');
+            const text = document.getElementById('db-status-text');
+            if (gasUrl) {
+                dot.className = 'w-2 h-2 rounded-full bg-emerald-500 inline-block';
+                text.innerText = 'เชื่อมต่อ Google Sheet แล้ว';
+            } else {
+                dot.className = 'w-2 h-2 rounded-full bg-amber-400 inline-block';
+                text.innerText = 'โหมดทดลอง (LocalStorage)';
+            }
+        }
+
+        // ดึงข้อมูลจากฐานข้อมูล
+        async function fetchData() {
+            const syncIcon = document.getElementById('sync-icon');
+            syncIcon.classList.add('fa-spin');
+
+            if (gasUrl) {
+                try {
+                    const res = await fetch(gasUrl);
+                    const data = await res.json();
+                    loans = Array.isArray(data) ? data.reverse() : [];
+                    showToast('ซิงค์ข้อมูลจาก Google Sheet เรียบร้อย');
+                } catch (err) {
+                    console.error(err);
+                    showToast('ไม่สามารถดึงข้อมูลจาก Google Sheet ได้', true);
+                }
+            } else {
+                const stored = localStorage.getItem('loan_records');
+                if (stored) {
+                    loans = JSON.parse(stored);
+                } else {
+                    loans = [...mockData];
+                    localStorage.setItem('loan_records', JSON.stringify(loans));
+                }
+            }
+
+            syncIcon.classList.remove('fa-spin');
+            renderDashboard();
+            renderTable();
+        }
+
+        // คำนวณยอดเงินแบบ Real-time ในหน้าฟอร์ม
+        function calculatePreview() {
+            const principal = parseFloat(document.getElementById('principal').value) || 0;
+            const rate = parseFloat(document.getElementById('interestRate').value) || 0;
+            const interest = principal * (rate / 100);
+            const total = principal + interest;
+
+            document.getElementById('preview-principal').innerText = formatCurrency(principal);
+            document.getElementById('preview-rate').innerText = rate;
+            document.getElementById('preview-interest').innerText = formatCurrency(interest);
+            document.getElementById('preview-total').innerText = formatCurrency(total);
+        }
+
+        // ส่งฟอร์มเพิ่มรายการ
+        async function handleFormSubmit(e) {
+            e.preventDefault();
+            const submitBtn = document.getElementById('submit-btn');
+            submitBtn.disabled = true;
+            submitBtn.innerHTML = '<i class="fa-solid fa-spinner fa-spin"></i> กำลังบันทึก...';
+
+            const principal = parseFloat(document.getElementById('principal').value);
+            const rate = parseFloat(document.getElementById('interestRate').value);
+            const interest = principal * (rate / 100);
+
+            const newRecord = {
+                id: 'LN-' + Date.now().toString().slice(-6),
+                date: document.getElementById('loanDate').value,
+                name: document.getElementById('borrowerName').value.trim(),
+                phone: document.getElementById('phone').value.trim(),
+                principal: principal,
+                rate: rate,
+                interest: interest,
+                total: principal + interest,
+                status: 'active',
+                note: document.getElementById('note').value.trim()
+            };
+
+            if (gasUrl) {
+                try {
+                    await fetch(gasUrl, {
+                        method: 'POST',
+                        mode: 'no-cors', // เลี่ยง CORS กับ Apps Script
+                        headers: { 'Content-Type': 'application/json' },
+                        body: JSON.stringify({ action: 'add', data: newRecord })
+                    });
+                    loans.unshift(newRecord);
+                    showToast('บันทึกลง Google Sheet สำเร็จ!');
+                } catch (err) {
+                    showToast('เกิดข้อผิดพลาดในการบันทึก', true);
+                }
+            } else {
+                loans.unshift(newRecord);
+                localStorage.setItem('loan_records', JSON.stringify(loans));
+                showToast('บันทึกข้อมูลสำเร็จ (โหมดทดลอง)');
+            }
+
+            resetForm();
+            submitBtn.disabled = false;
+            submitBtn.innerHTML = '<i class="fa-solid fa-save"></i> บันทึกข้อมูล';
+            switchTab('list');
+        }
+
+        function resetForm() {
+            document.getElementById('loan-form').reset();
+            document.getElementById('loanDate').valueAsDate = new Date();
+            calculatePreview();
+        }
+
+        // เปลี่ยนสถานะการชำระเงิน
+        async function toggleStatus(id) {
+            const index = loans.findIndex(item => String(item.id) === String(id));
+            if (index === -1) return;
+
+            const newStatus = loans[index].status === 'paid' ? 'active' : 'paid';
+            loans[index].status = newStatus;
+
+            if (gasUrl) {
+                try {
+                    await fetch(gasUrl, {
+                        method: 'POST',
+                        mode: 'no-cors',
+                        body: JSON.stringify({ action: 'toggleStatus', id: id, status: newStatus })
+                    });
+                } catch (err) {
+                    showToast('อัปเดตสถานะใน Google Sheet ไม่สำเร็จ', true);
+                }
+            } else {
+                localStorage.setItem('loan_records', JSON.stringify(loans));
+            }
+
+            showToast(newStatus === 'paid' ? 'ทำเครื่องหมายชำระคืนแล้ว' : 'เปลี่ยนกลับเป็นค้างชำระ');
+            renderTable();
+            renderDashboard();
+        }
+
+        // ลบรายการ
+        async function deleteLoan(id) {
+            // ใช้การลบโดยตรงและแจ้งเตือน Toast (หลีกเลี่ยงการใช้ confirm())
+            loans = loans.filter(item => String(item.id) !== String(id));
+
+            if (gasUrl) {
+                try {
+                    await fetch(gasUrl, {
+                        method: 'POST',
+                        mode: 'no-cors',
+                        body: JSON.stringify({ action: 'delete', id: id })
+                    });
+                } catch (err) {
+                    showToast('ลบข้อมูลใน Google Sheet ไม่สำเร็จ', true);
+                }
+            } else {
+                localStorage.setItem('loan_records', JSON.stringify(loans));
+            }
+
+            showToast('ลบรายการเรียบร้อยแล้ว');
+            renderTable();
+            renderDashboard();
+        }
+
+        // แสดงผลตาราง
+        function renderTable() {
+            const tbody = document.getElementById('loan-table-body');
+            const emptyState = document.getElementById('empty-state');
+            const search = document.getElementById('search-input').value.toLowerCase();
+            const filter = document.getElementById('filter-status').value;
+
+            const filtered = loans.filter(item => {
+                const matchSearch = String(item.name).toLowerCase().includes(search) || String(item.phone || '').includes(search);
+                const matchFilter = filter === 'all' || item.status === filter;
+                return matchSearch && matchFilter;
+            });
+
+            if (filtered.length === 0) {
+                tbody.innerHTML = '';
+                emptyState.classList.remove('hidden');
+                return;
+            }
+
+            emptyState.classList.add('hidden');
+            tbody.innerHTML = filtered.map(item => {
+                const isPaid = item.status === 'paid';
+                const statusBadge = isPaid
+                    ? `<span class="px-2.5 py-1 rounded-full text-xs font-medium bg-emerald-100 text-emerald-700">ชำระแล้ว</span>`
+                    : `<span class="px-2.5 py-1 rounded-full text-xs font-medium bg-amber-100 text-amber-700">ค้างชำระ</span>`;
+
+                return `
+                    <tr class="hover:bg-slate-50 transition-colors">
+                        <td class="px-4 py-3 text-slate-600 whitespace-nowrap">${formatDate(item.date)}</td>
+                        <td class="px-4 py-3">
+                            <div class="font-medium text-slate-900">${escapeHtml(item.name)}</div>
+                            <div class="text-xs text-slate-400">${escapeHtml(item.phone || '-')}</div>
+                        </td>
+                        <td class="px-4 py-3 text-right font-medium text-slate-700">${formatCurrency(item.principal)}</td>
+                        <td class="px-4 py-3 text-center text-slate-600">${item.rate}%</td>
+                        <td class="px-4 py-3 text-right text-emerald-600 font-medium">${formatCurrency(item.interest)}</td>
+                        <td class="px-4 py-3 text-right font-bold text-slate-900">${formatCurrency(item.total)}</td>
+                        <td class="px-4 py-3 text-center whitespace-nowrap">${statusBadge}</td>
+                        <td class="px-4 py-3 text-center whitespace-nowrap space-x-1">
+                            <button onclick="toggleStatus('${item.id}')" title="เปลี่ยนสถานะ"
+                                class="p-2 rounded-lg text-xs font-medium transition-colors ${isPaid ? 'bg-slate-100 text-slate-600 hover:bg-slate-200' : 'bg-emerald-50 text-emerald-600 hover:bg-emerald-100'}">
+                                <i class="fa-solid ${isPaid ? 'fa-rotate-left' : 'fa-check'}"></i>
+                            </button>
+                            <button onclick="deleteLoan('${item.id}')" title="ลบรายการ"
+                                class="p-2 rounded-lg bg-red-50 text-red-500 hover:bg-red-100 transition-colors text-xs">
+                                <i class="fa-solid fa-trash"></i>
+                            </button>
+                        </td>
+                    </tr>
+                `;
+            }).join('');
+        }
+
+        // แสดงผลแดชบอร์ดและกราฟ
+        function renderDashboard() {
+            let totalPrincipal = 0;
+            let totalInterest = 0;
+            let collected = 0;
+            let pending = 0;
+            let paidCount = 0;
+            let activeCount = 0;
+
+            let paidPrincipal = 0, paidInterest = 0;
+            let activePrincipal = 0, activeInterest = 0;
+
+            loans.forEach(item => {
+                const p = Number(item.principal) || 0;
+                const i = Number(item.interest) || 0;
+                const t = Number(item.total) || (p + i);
+
+                totalPrincipal += p;
+                totalInterest += i;
+
+                if (item.status === 'paid') {
+                    collected += t;
+                    paidCount++;
+                    paidPrincipal += p;
+                    paidInterest += i;
+                } else {
+                    pending += t;
+                    activeCount++;
+                    activePrincipal += p;
+                    activeInterest += i;
+                }
+            });
+
+            document.getElementById('stat-total-principal').innerText = formatCurrency(totalPrincipal);
+            document.getElementById('stat-total-count').innerText = `จากทั้งหมด ${loans.length} สัญญา`;
+            document.getElementById('stat-total-interest').innerText = formatCurrency(totalInterest);
+            document.getElementById('stat-collected').innerText = formatCurrency(collected);
+            document.getElementById('stat-paid-count').innerText = `ปิดยอดแล้ว ${paidCount} สัญญา`;
+            document.getElementById('stat-pending').innerText = formatCurrency(pending);
+            document.getElementById('stat-active-count').innerText = `อยู่ระหว่างดำเนินการ ${activeCount} สัญญา`;
+
+            // อัปเดตกราฟแท่ง
+            const ctxBar = document.getElementById('summaryChart').getContext('2d');
+            if (summaryChartInstance) summaryChartInstance.destroy();
+            summaryChartInstance = new Chart(ctxBar, {
+                type: 'bar',
+                data: {
+                    labels: ['ค้างชำระ', 'ชำระแล้ว'],
+                    datasets: [
+                        {
+                            label: 'เงินต้น (บาท)',
+                            data: [activePrincipal, paidPrincipal],
+                            backgroundColor: '#6366f1',
+                            borderRadius: 6
+                        },
+                        {
+                            label: 'ดอกเบี้ย (บาท)',
+                            data: [activeInterest, paidInterest],
+                            backgroundColor: '#10b981',
+                            borderRadius: 6
+                        }
+                    ]
+                },
+                options: {
+                    responsive: true,
+                    maintainAspectRatio: false,
+                    plugins: { legend: { position: 'bottom' } },
+                    scales: { y: { beginAtZero: true } }
+                }
+            });
+
+            // อัปเดตกราฟวงกลม
+            const ctxDoughnut = document.getElementById('statusChart').getContext('2d');
+            if (statusChartInstance) statusChartInstance.destroy();
+            statusChartInstance = new Chart(ctxDoughnut, {
+                type: 'doughnut',
+                data: {
+                    labels: ['ค้างชำระ', 'ชำระแล้ว'],
+                    datasets: [{
+                        data: [activeCount || 0, paidCount || 0],
+                        backgroundColor: ['#f59e0b', '#10b981'],
+                        borderWidth: 0
+                    }]
+                },
+                options: {
+                    responsive: true,
+                    maintainAspectRatio: false,
+                    cutout: '65%',
+                    plugins: { legend: { position: 'bottom' } }
+                }
+            });
+        }
+
+        // บันทึก Google Apps Script URL
+        function saveGasUrl() {
+            const url = document.getElementById('gas-url-input').value.trim();
+            if (!url || !url.startsWith('https://script.google.com/')) {
+                showToast('กรุณากรอก URL ของ Google Apps Script ให้ถูกต้อง', true);
+                return;
+            }
+            gasUrl = url;
+            localStorage.setItem('loan_gas_url', gasUrl);
+            updateDbStatusUI();
+            fetchData();
+        }
+
+        function clearGasUrl() {
+            gasUrl = '';
+            localStorage.removeItem('loan_gas_url');
+            document.getElementById('gas-url-input').value = '';
+            updateDbStatusUI();
+            fetchData();
+            showToast('ยกเลิกการเชื่อมต่อแล้ว กลับสู่โหมดทดลอง');
+        }
+
+        // คัดลอกโค้ด Apps Script
+        function copyGasCode() {
+            const codeText = document.getElementById('gas-code-block').innerText;
+            const textarea = document.createElement('textarea');
+            textarea.value = codeText;
+            document.body.appendChild(textarea);
+            textarea.select();
+            document.execCommand('copy');
+            document.body.removeChild(textarea);
+            showToast('คัดลอกโค้ด Apps Script เรียบร้อยแล้ว');
+        }
+
+        // Helper Functions
+        function formatCurrency(num) {
+            return '฿' + Number(num || 0).toLocaleString('th-TH', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+        }
+
+        function formatDate(dateStr) {
+            if (!dateStr) return '-';
+            const d = new Date(dateStr);
+            if (isNaN(d)) return dateStr;
+            return d.toLocaleDateString('th-TH', { year: 'numeric', month: 'short', day: 'numeric' });
+        }
+
+        function escapeHtml(text) {
+            const map = { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#039;' };
+            return String(text).replace(/[&<>"']/g, m => map[m]);
+        }
+    </script>
+</body>
+</html>
