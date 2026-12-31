@@ -134,6 +134,9 @@
                     <button onclick="switchTab('list')" id="nav-list" class="tab-btn px-4 py-2 rounded-lg text-sm font-medium transition-all text-slate-600 hover:text-slate-900">
                         <i class="fa-solid fa-list-check mr-1.5"></i> รายการทั้งหมด
                     </button>
+                    <button onclick="switchTab('payments')" id="nav-payments" class="tab-btn px-4 py-2 rounded-lg text-sm font-medium transition-all text-slate-600 hover:text-slate-900">
+                        <i class="fa-solid fa-money-bill-transfer mr-1.5"></i> ลงรายรับ (ตัดต้น/ดอก)
+                    </button>
                     <button onclick="switchTab('settings')" id="nav-settings" class="tab-btn px-4 py-2 rounded-lg text-sm font-medium transition-all text-slate-600 hover:text-slate-900">
                         <i class="fa-solid fa-database mr-1.5"></i> ตั้งค่า Google Sheet
                     </button>
@@ -359,6 +362,86 @@
             </div>
         </section>
 
+        <!-- 3.5 หน้าลงรายรับ (ตัดต้น/ตัดดอก) -->
+        <section id="tab-payments" class="hidden space-y-6">
+            <div class="grid grid-cols-1 lg:grid-cols-3 gap-6">
+                <!-- ฟอร์มบันทึกรายรับ -->
+                <div class="bg-white rounded-2xl border border-slate-100 shadow-sm overflow-hidden h-fit">
+                    <div class="bg-emerald-600 px-6 py-4 text-white">
+                        <h2 class="text-lg font-bold flex items-center gap-2">
+                            <i class="fa-solid fa-money-bill-trend-up"></i> บันทึกรายรับ (ตัดต้น/ดอก)
+                        </h2>
+                        <p class="text-emerald-100 text-xs mt-0.5">เลือกสัญญาและระบุยอดที่ลูกค้าชำระ</p>
+                    </div>
+                    <form id="payment-form" onsubmit="handlePaymentSubmit(event)" class="p-5 space-y-4">
+                        <div>
+                            <label class="block text-sm font-medium text-slate-700 mb-1">เลือกสัญญาผู้กู้ <span class="text-red-500">*</span></label>
+                            <select id="pay-loan-id" required class="w-full px-4 py-2.5 rounded-xl border border-slate-300 bg-white focus:ring-2 focus:ring-emerald-500 outline-none text-sm">
+                                <option value="">-- เลือกผู้กู้ --</option>
+                            </select>
+                        </div>
+                        <div>
+                            <label class="block text-sm font-medium text-slate-700 mb-1">วันที่รับชำระ <span class="text-red-500">*</span></label>
+                            <input type="date" id="pay-date" required class="w-full px-4 py-2.5 rounded-xl border border-slate-300 focus:ring-2 focus:ring-emerald-500 outline-none text-sm">
+                        </div>
+                        <div class="grid grid-cols-2 gap-3">
+                            <div>
+                                <label class="block text-sm font-medium text-slate-700 mb-1">ตัดเงินต้น (บาท)</label>
+                                <input type="text" inputmode="decimal" id="pay-principal" placeholder="0" oninput="formatNumberInput(this); calculatePaymentPreview()"
+                                    class="w-full px-4 py-2.5 rounded-xl border border-slate-300 focus:ring-2 focus:ring-emerald-500 outline-none text-sm">
+                            </div>
+                            <div>
+                                <label class="block text-sm font-medium text-slate-700 mb-1">ตัดดอกเบี้ย (บาท)</label>
+                                <input type="text" inputmode="decimal" id="pay-interest" placeholder="0" oninput="formatNumberInput(this); calculatePaymentPreview()"
+                                    class="w-full px-4 py-2.5 rounded-xl border border-slate-300 focus:ring-2 focus:ring-emerald-500 outline-none text-sm">
+                            </div>
+                        </div>
+                        <div>
+                            <label class="block text-sm font-medium text-slate-700 mb-1">หมายเหตุ</label>
+                            <input type="text" id="pay-note" placeholder="เช่น โอนเข้าบัญชี, จ่ายงวดที่ 1" class="w-full px-4 py-2.5 rounded-xl border border-slate-300 focus:ring-2 focus:ring-emerald-500 outline-none text-sm">
+                        </div>
+                        <div class="bg-emerald-50 p-3 rounded-xl border border-emerald-100 flex justify-between items-center">
+                            <span class="text-sm font-medium text-emerald-800">ยอดรับชำระรวม:</span>
+                            <span class="text-lg font-bold text-emerald-600" id="pay-preview-total">฿0.00</span>
+                        </div>
+                        <button type="submit" id="pay-submit-btn" class="w-full py-3 bg-emerald-600 hover:bg-emerald-700 text-white font-medium rounded-xl shadow-sm transition-colors flex items-center justify-center gap-2">
+                            <i class="fa-solid fa-save"></i> บันทึกรายรับ
+                        </button>
+                    </form>
+                </div>
+
+                <!-- ตารางประวัติการรับชำระ -->
+                <div class="lg:col-span-2 bg-white rounded-2xl border border-slate-100 shadow-sm overflow-hidden flex flex-col">
+                    <div class="p-4 border-b border-slate-100 flex justify-between items-center bg-slate-50/50">
+                        <h3 class="font-bold text-slate-800 flex items-center gap-2">
+                            <i class="fa-solid fa-clock-rotate-left text-emerald-600"></i> ประวัติการรับชำระ (ตัดต้น/ตัดดอก)
+                        </h3>
+                        <span class="text-xs font-medium text-slate-500" id="pay-total-summary">รวมรับชำระทั้งหมด: ฿0.00</span>
+                    </div>
+                    <div class="overflow-x-auto flex-grow">
+                        <table class="w-full text-left border-collapse">
+                            <thead>
+                                <tr class="bg-slate-50 border-b border-slate-200 text-xs uppercase text-slate-500 font-semibold">
+                                    <th class="px-4 py-3">วันที่</th>
+                                    <th class="px-4 py-3">ผู้กู้ / สัญญา</th>
+                                    <th class="px-4 py-3 text-right">ตัดต้น</th>
+                                    <th class="px-4 py-3 text-right">ตัดดอก</th>
+                                    <th class="px-4 py-3 text-right">รวมรับ</th>
+                                    <th class="px-4 py-3">หมายเหตุ</th>
+                                    <th class="px-4 py-3 text-center">ลบ</th>
+                                </tr>
+                            </thead>
+                            <tbody id="payment-table-body" class="divide-y divide-slate-100 text-sm"></tbody>
+                        </table>
+                    </div>
+                    <div id="payment-empty-state" class="hidden py-12 text-center text-slate-400">
+                        <i class="fa-solid fa-receipt text-4xl mb-2"></i>
+                        <p>ยังไม่มีประวัติการรับชำระ</p>
+                    </div>
+                </div>
+            </div>
+        </section>
+
         <!-- 4. หน้าตั้งค่าและโค้ด Google Sheet (Settings) -->
         <section id="tab-settings" class="hidden max-w-4xl mx-auto space-y-6">
             <div class="bg-white p-6 rounded-2xl border border-slate-100 shadow-sm space-y-4">
@@ -401,23 +484,25 @@
                     </div>
                     <pre id="gas-code-block" class="bg-slate-900 text-emerald-400 p-4 rounded-b-xl text-xs overflow-x-auto leading-relaxed">const SHEET_NAME = 'Loans';
 const HEADERS = ['id', 'date', 'name', 'phone', 'principal', 'rate', 'interest', 'total', 'status', 'note'];
+const PAY_SHEET_NAME = 'Payments';
+const PAY_HEADERS = ['id', 'loanId', 'borrowerName', 'date', 'principalPaid', 'interestPaid', 'totalPaid', 'note'];
 
-function getOrCreateSheet() {
+function getOrCreateSheet(name, headers) {
   var ss = SpreadsheetApp.getActiveSpreadsheet();
-  var sheet = ss.getSheetByName(SHEET_NAME);
+  var sheet = ss.getSheetByName(name);
   if (!sheet) {
-    sheet = ss.insertSheet(SHEET_NAME);
+    sheet = ss.insertSheet(name);
   }
   if (sheet.getLastRow() === 0) {
-    sheet.appendRow(HEADERS);
-    sheet.getRange(1, 1, 1, HEADERS.length).setFontWeight('bold');
+    sheet.appendRow(headers);
+    sheet.getRange(1, 1, 1, headers.length).setFontWeight('bold');
   }
   return sheet;
 }
 
-function doGet(e) {
-  var sheet = getOrCreateSheet();
+function sheetToJson(sheet) {
   var data = sheet.getDataRange().getValues();
+  if (data.length <= 1) return [];
   var headers = data[0];
   var result = [];
   for (var i = 1; i &lt; data.length; i++) {
@@ -429,15 +514,24 @@ function doGet(e) {
     }
     result.push(obj);
   }
-  return ContentService.createTextOutput(JSON.stringify(result))
-    .setMimeType(ContentService.MimeType.JSON);
+  return result;
+}
+
+function doGet(e) {
+  var type = (e && e.parameter && e.parameter.type) ? e.parameter.type : 'loans';
+  if (type === 'payments') {
+    var paySheet = getOrCreateSheet(PAY_SHEET_NAME, PAY_HEADERS);
+    return response(sheetToJson(paySheet));
+  }
+  var sheet = getOrCreateSheet(SHEET_NAME, HEADERS);
+  return response(sheetToJson(sheet));
 }
 
 function doPost(e) {
-  var sheet = getOrCreateSheet();
   var body = JSON.parse(e.postData.contents);
   
   if (body.action === 'add') {
+    var sheet = getOrCreateSheet(SHEET_NAME, HEADERS);
     var d = body.data;
     sheet.appendRow([
       d.id, d.date, d.name, d.phone, d.principal, 
@@ -447,6 +541,7 @@ function doPost(e) {
   }
   
   if (body.action === 'toggleStatus') {
+    var sheet = getOrCreateSheet(SHEET_NAME, HEADERS);
     var data = sheet.getDataRange().getValues();
     for (var i = 1; i &lt; data.length; i++) {
       if (String(data[i][0]) === String(body.id)) {
@@ -457,11 +552,32 @@ function doPost(e) {
   }
   
   if (body.action === 'delete') {
+    var sheet = getOrCreateSheet(SHEET_NAME, HEADERS);
     var data = sheet.getDataRange().getValues();
     for (var i = 1; i &lt; data.length; i++) {
       if (String(data[i][0]) === String(body.id)) {
         sheet.deleteRow(i + 1);
         return response({ success: true, message: 'Deleted' });
+      }
+    }
+  }
+
+  if (body.action === 'addPayment') {
+    var paySheet = getOrCreateSheet(PAY_SHEET_NAME, PAY_HEADERS);
+    var p = body.data;
+    paySheet.appendRow([
+      p.id, p.loanId, p.borrowerName, p.date, p.principalPaid, p.interestPaid, p.totalPaid, p.note
+    ]);
+    return response({ success: true, message: 'Payment Added' });
+  }
+
+  if (body.action === 'deletePayment') {
+    var paySheet = getOrCreateSheet(PAY_SHEET_NAME, PAY_HEADERS);
+    var data = paySheet.getDataRange().getValues();
+    for (var i = 1; i &lt; data.length; i++) {
+      if (String(data[i][0]) === String(body.id)) {
+        paySheet.deleteRow(i + 1);
+        return response({ success: true, message: 'Payment Deleted' });
       }
     }
   }
@@ -492,6 +608,10 @@ function response(obj) {
             <i class="fa-solid fa-list-check text-lg"></i>
             <span class="text-[10px] mt-1 font-medium">รายการ</span>
         </button>
+        <button onclick="switchTab('payments')" id="m-nav-payments" class="m-tab-btn flex flex-col items-center p-2 text-slate-500">
+            <i class="fa-solid fa-money-bill-transfer text-lg"></i>
+            <span class="text-[10px] mt-1 font-medium">ลงรายรับ</span>
+        </button>
         <button onclick="switchTab('settings')" id="m-nav-settings" class="m-tab-btn flex flex-col items-center p-2 text-slate-500">
             <i class="fa-solid fa-database text-lg"></i>
             <span class="text-[10px] mt-1 font-medium">ตั้งค่า DB</span>
@@ -509,6 +629,7 @@ function response(obj) {
     <script>
         // ตัวแปรสถานะของแอป
         let loans = [];
+        let payments = [];
         let gasUrl = localStorage.getItem('loan_gas_url') || '';
         let summaryChartInstance = null;
         let statusChartInstance = null;
@@ -581,7 +702,7 @@ function response(obj) {
         // สลับหน้าแท็บ
         function switchTab(tabId) {
             // ซ่อนทุก Section
-            ['dashboard', 'add', 'list', 'settings'].forEach(id => {
+            ['dashboard', 'add', 'list', 'payments', 'settings'].forEach(id => {
                 document.getElementById(`tab-${id}`).classList.add('hidden');
             });
             // แสดง Section ที่เลือก
@@ -611,6 +732,11 @@ function response(obj) {
             }
             if (tabId === 'list') {
                 renderTable();
+                if (gasUrl) fetchData(true);
+            }
+            if (tabId === 'payments') {
+                populateLoanDropdown();
+                renderPaymentsTable();
                 if (gasUrl) fetchData(true);
             }
         }
@@ -649,29 +775,39 @@ function response(obj) {
 
             if (gasUrl) {
                 try {
-                    const res = await fetch(gasUrl + (gasUrl.includes('?') ? '&' : '?') + 't=' + Date.now());
-                    const data = await res.json();
-                    loans = Array.isArray(data) ? data.reverse() : [];
+                    const sep = gasUrl.includes('?') ? '&' : '?';
+                    const [resLoans, resPayments] = await Promise.all([
+                        fetch(`${gasUrl}${sep}type=loans&t=${Date.now()}`),
+                        fetch(`${gasUrl}${sep}type=payments&t=${Date.now()}`)
+                    ]);
+                    const dataLoans = await resLoans.json();
+                    const dataPayments = await resPayments.json();
+                    loans = Array.isArray(dataLoans) ? dataLoans.reverse() : [];
+                    payments = Array.isArray(dataPayments) ? dataPayments.reverse() : [];
                     if (!silent) showToast('ซิงค์ข้อมูลจาก Google Sheet เรียบร้อย');
                 } catch (err) {
                     console.error(err);
                     if (!silent) {
                         loans = [];
+                        payments = [];
                         showToast('ไม่สามารถดึงข้อมูลจาก Google Sheet ได้', true);
                     }
                 }
             } else {
                 loans = [];
+                payments = [];
                 if (!silent) showToast('กรุณาเชื่อมต่อ Google Sheet ในเมนูตั้งค่า', true);
             }
 
             syncIcon.classList.remove('fa-spin');
             renderDashboard();
             renderTable();
+            populateLoanDropdown();
+            renderPaymentsTable();
         }
 
-        // จัดรูปแบบตัวเลขใส่ลูกน้ำ (,) อัตโนมัติขณะพิมพ์
-        function handlePrincipalInput(el) {
+        // จัดรูปแบบตัวเลขใส่ลูกน้ำ (,) อัตโนมัติทั่วไป
+        function formatNumberInput(el) {
             let value = el.value.replace(/[^0-9.]/g, '');
             const parts = value.split('.');
             parts[0] = parts[0].replace(/\B(?=(\d{3})+(?!\d))/g, ',');
@@ -679,7 +815,147 @@ function response(obj) {
                 parts.length = 2;
             }
             el.value = parts.join('.');
+        }
+
+        // จัดรูปแบบตัวเลขใส่ลูกน้ำ (,) อัตโนมัติขณะพิมพ์
+        function handlePrincipalInput(el) {
+            formatNumberInput(el);
             calculatePreview();
+        }
+
+        // เติมรายชื่อผู้กู้ลงใน Dropdown หน้าลงรายรับ
+        function populateLoanDropdown() {
+            const select = document.getElementById('pay-loan-id');
+            if (!select) return;
+            const currentVal = select.value;
+            select.innerHTML = '<option value="">-- เลือกผู้กู้ --</option>' + loans.map(item => 
+                `<option value="${escapeHtml(item.id)}">${escapeHtml(item.id)} - ${escapeHtml(item.name)} (ต้น ${formatCurrency(item.principal)})</option>`
+            ).join('');
+            if (currentVal) select.value = currentVal;
+            const payDate = document.getElementById('pay-date');
+            if (payDate && !payDate.value) payDate.valueAsDate = new Date();
+        }
+
+        // คำนวณยอดรับชำระรวมแบบ Real-time
+        function calculatePaymentPreview() {
+            const p = parseFloat((document.getElementById('pay-principal').value || '0').replace(/,/g, '')) || 0;
+            const i = parseFloat((document.getElementById('pay-interest').value || '0').replace(/,/g, '')) || 0;
+            document.getElementById('pay-preview-total').innerText = formatCurrency(p + i);
+        }
+
+        // บันทึกรายรับ (ตัดต้น/ตัดดอก)
+        async function handlePaymentSubmit(e) {
+            e.preventDefault();
+            if (!gasUrl) {
+                showToast('กรุณาเชื่อมต่อ Google Sheet ในเมนูตั้งค่าก่อนบันทึก', true);
+                switchTab('settings');
+                return;
+            }
+            const loanId = document.getElementById('pay-loan-id').value;
+            const loan = loans.find(l => String(l.id) === String(loanId));
+            const principalPaid = parseFloat((document.getElementById('pay-principal').value || '0').replace(/,/g, '')) || 0;
+            const interestPaid = parseFloat((document.getElementById('pay-interest').value || '0').replace(/,/g, '')) || 0;
+            const totalPaid = principalPaid + interestPaid;
+
+            if (totalPaid <= 0) {
+                showToast('กรุณากรอกยอดตัดเงินต้นหรือตัดดอกเบี้ยมากกว่า 0', true);
+                return;
+            }
+
+            const btn = document.getElementById('pay-submit-btn');
+            btn.disabled = true;
+            btn.innerHTML = '<i class="fa-solid fa-spinner fa-spin"></i> กำลังบันทึก...';
+
+            const newPay = {
+                id: 'PAY-' + Date.now().toString().slice(-6),
+                loanId: loanId,
+                borrowerName: loan ? loan.name : loanId,
+                date: document.getElementById('pay-date').value,
+                principalPaid: principalPaid,
+                interestPaid: interestPaid,
+                totalPaid: totalPaid,
+                note: document.getElementById('pay-note').value.trim()
+            };
+
+            try {
+                await fetch(gasUrl, {
+                    method: 'POST',
+                    mode: 'no-cors',
+                    headers: { 'Content-Type': 'application/json' },
+                    body: JSON.stringify({ action: 'addPayment', data: newPay })
+                });
+                payments.unshift(newPay);
+                showToast('บันทึกรายรับเรียบร้อยแล้ว!');
+                setTimeout(() => fetchData(true), 1500);
+            } catch (err) {
+                showToast('เกิดข้อผิดพลาดในการบันทึกรายรับ', true);
+            }
+
+            document.getElementById('payment-form').reset();
+            document.getElementById('pay-date').valueAsDate = new Date();
+            calculatePaymentPreview();
+            renderPaymentsTable();
+            btn.disabled = false;
+            btn.innerHTML = '<i class="fa-solid fa-save"></i> บันทึกรายรับ';
+        }
+
+        // ลบประวัติการรับชำระ
+        async function deletePayment(id) {
+            if (!gasUrl) {
+                showToast('กรุณาเชื่อมต่อ Google Sheet ก่อน', true);
+                return;
+            }
+            payments = payments.filter(p => String(p.id) !== String(id));
+            try {
+                await fetch(gasUrl, {
+                    method: 'POST',
+                    mode: 'no-cors',
+                    body: JSON.stringify({ action: 'deletePayment', id: id })
+                });
+                showToast('ลบรายการรับชำระเรียบร้อยแล้ว');
+                setTimeout(() => fetchData(true), 1500);
+            } catch (err) {
+                showToast('ลบข้อมูลใน Google Sheet ไม่สำเร็จ', true);
+            }
+            renderPaymentsTable();
+        }
+
+        // แสดงตารางประวัติการรับชำระ
+        function renderPaymentsTable() {
+            const tbody = document.getElementById('payment-table-body');
+            const emptyState = document.getElementById('payment-empty-state');
+            if (!tbody) return;
+
+            let sumTotal = 0;
+            payments.forEach(p => sumTotal += Number(p.totalPaid) || 0);
+            const summaryEl = document.getElementById('pay-total-summary');
+            if (summaryEl) summaryEl.innerText = `รวมรับชำระทั้งหมด: ${formatCurrency(sumTotal)}`;
+
+            if (payments.length === 0) {
+                tbody.innerHTML = '';
+                emptyState.classList.remove('hidden');
+                return;
+            }
+
+            emptyState.classList.add('hidden');
+            tbody.innerHTML = payments.map(p => `
+                <tr class="hover:bg-slate-50 transition-colors">
+                    <td class="px-4 py-3 text-slate-600 whitespace-nowrap">${formatDate(p.date)}</td>
+                    <td class="px-4 py-3">
+                        <div class="font-medium text-slate-900">${escapeHtml(p.borrowerName)}</div>
+                        <div class="text-xs text-slate-400">${escapeHtml(p.loanId)}</div>
+                    </td>
+                    <td class="px-4 py-3 text-right text-indigo-600 font-medium">${formatCurrency(p.principalPaid)}</td>
+                    <td class="px-4 py-3 text-right text-emerald-600 font-medium">${formatCurrency(p.interestPaid)}</td>
+                    <td class="px-4 py-3 text-right font-bold text-slate-900">${formatCurrency(p.totalPaid)}</td>
+                    <td class="px-4 py-3 text-slate-500 text-xs">${escapeHtml(p.note || '-')}</td>
+                    <td class="px-4 py-3 text-center">
+                        <button onclick="deletePayment('${p.id}')" title="ลบรายการ" class="p-2 rounded-lg bg-red-50 text-red-500 hover:bg-red-100 transition-colors text-xs">
+                            <i class="fa-solid fa-trash"></i>
+                        </button>
+                    </td>
+                </tr>
+            `).join('');
         }
 
         // คำนวณยอดเงินแบบ Real-time ในหน้าฟอร์ม
@@ -1006,6 +1282,28 @@ function response(obj) {
             const map = { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#039;' };
             return String(text).replace(/[&<>"']/g, m => map[m]);
         }
+
+        // เริ่มต้นทำงานเมื่อโหลดหน้าเว็บเสร็จ
+        window.addEventListener('DOMContentLoaded', () => {
+            const loanDateInput = document.getElementById('loanDate');
+            if (loanDateInput) loanDateInput.valueAsDate = new Date();
+            const payDateInput = document.getElementById('pay-date');
+            if (payDateInput) payDateInput.valueAsDate = new Date();
+            
+            if (gasUrl) {
+                const urlInput = document.getElementById('gas-url-input');
+                if (urlInput) urlInput.value = gasUrl;
+            }
+            updateDbStatusUI();
+
+            if (sessionStorage.getItem('loan_is_logged_in') === 'true') {
+                showAppUI();
+                fetchData();
+                startAutoSync();
+            } else {
+                hideAppUI();
+            }
+        });
     </script>
 </body>
 </html>
