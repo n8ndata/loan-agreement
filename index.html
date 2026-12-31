@@ -499,21 +499,25 @@ function response(obj) {
         let gasUrl = localStorage.getItem('loan_gas_url') || '';
         let summaryChartInstance = null;
         let statusChartInstance = null;
+        let autoSyncTimer = null;
 
-        // เริ่มต้นทำงานเมื่อโหลดหน้าเว็บเสร็จ
-        window.onload = function() {
-            // ตรวจสอบสถานะการเข้าสู่ระบบ
-            if (sessionStorage.getItem('loan_is_logged_in') === 'true') {
-                showAppUI();
+        // เริ่มต้นการดึงข้อมูลอัตโนมัติทุก 10 วินาที
+        function startAutoSync() {
+            if (autoSyncTimer) clearInterval(autoSyncTimer);
+            autoSyncTimer = setInterval(() => {
+                if (sessionStorage.getItem('loan_is_logged_in') === 'true' && gasUrl && !document.hidden) {
+                    fetchData(true);
+                }
+            }, 10000);
+        }
+
+        // หยุดการดึงข้อมูลอัตโนมัติ
+        function stopAutoSync() {
+            if (autoSyncTimer) {
+                clearInterval(autoSyncTimer);
+                autoSyncTimer = null;
             }
-            // ตั้งค่าวันที่เริ่มต้นเป็นวันนี้
-            document.getElementById('loanDate').valueAsDate = new Date();
-            document.getElementById('gas-url-input').value = gasUrl;
-            updateDbStatusUI();
-            if (sessionStorage.getItem('loan_is_logged_in') === 'true') {
-                fetchData();
-            }
-        };
+        }
 
         // แสดงหน้าหลักของแอป
         function showAppUI() {
@@ -523,7 +527,7 @@ function response(obj) {
             document.getElementById('app-bottom-nav').classList.remove('hidden');
         }
 
-        // ซ่อนหน้าหลักของแอป
+        // ซ่อนหน้าหลักของแอป (กลับไปหน้า Login)
         function hideAppUI() {
             document.getElementById('login-screen').classList.remove('hidden');
             document.getElementById('app-navbar').classList.add('hidden');
@@ -543,6 +547,7 @@ function response(obj) {
                 showAppUI();
                 errorMsg.classList.add('hidden');
                 fetchData();
+                startAutoSync();
                 showToast('ยินดีต้อนรับเข้าสู่ระบบ Admin');
             } else {
                 errorMsg.classList.remove('hidden');
@@ -551,6 +556,7 @@ function response(obj) {
 
         // ฟังก์ชันออกจากระบบ
         function logout() {
+            stopAutoSync();
             sessionStorage.removeItem('loan_is_logged_in');
             document.getElementById('login-username').value = '';
             document.getElementById('login-password').value = '';
@@ -586,8 +592,14 @@ function response(obj) {
                 activeMobile.className = 'm-tab-btn flex flex-col items-center p-2 text-brand-600';
             }
 
-            if (tabId === 'dashboard') renderDashboard();
-            if (tabId === 'list') renderTable();
+            if (tabId === 'dashboard') {
+                renderDashboard();
+                if (gasUrl) fetchData(true);
+            }
+            if (tabId === 'list') {
+                renderTable();
+                if (gasUrl) fetchData(true);
+            }
         }
 
         // แสดง Toast แจ้งเตือน
@@ -609,33 +621,35 @@ function response(obj) {
             const dot = document.getElementById('db-status-dot');
             const text = document.getElementById('db-status-text');
             if (gasUrl) {
-                dot.className = 'w-2 h-2 rounded-full bg-emerald-500 inline-block';
-                text.innerText = 'เชื่อมต่อ Google Sheet แล้ว';
+                dot.className = 'w-2 h-2 rounded-full bg-emerald-500 inline-block animate-pulse';
+                text.innerText = 'เชื่อมต่อ Google Sheet (ซิงค์อัตโนมัติ)';
             } else {
-                dot.className = 'w-2 h-2 rounded-full bg-red-400 inline-block';
-                text.innerText = 'กรุณาตั้งค่า Google Sheet';
+                dot.className = 'w-2 h-2 rounded-full bg-amber-400 inline-block';
+                text.innerText = 'ยังไม่เชื่อมต่อ Google Sheet';
             }
         }
 
         // ดึงข้อมูลจากฐานข้อมูลจริง (Google Sheet)
-        async function fetchData() {
+        async function fetchData(silent = false) {
             const syncIcon = document.getElementById('sync-icon');
             syncIcon.classList.add('fa-spin');
 
             if (gasUrl) {
                 try {
-                    const res = await fetch(gasUrl);
+                    const res = await fetch(gasUrl + (gasUrl.includes('?') ? '&' : '?') + 't=' + Date.now());
                     const data = await res.json();
                     loans = Array.isArray(data) ? data.reverse() : [];
-                    showToast('ซิงค์ข้อมูลจาก Google Sheet เรียบร้อย');
+                    if (!silent) showToast('ซิงค์ข้อมูลจาก Google Sheet เรียบร้อย');
                 } catch (err) {
                     console.error(err);
-                    loans = [];
-                    showToast('ไม่สามารถดึงข้อมูลจาก Google Sheet ได้', true);
+                    if (!silent) {
+                        loans = [];
+                        showToast('ไม่สามารถดึงข้อมูลจาก Google Sheet ได้', true);
+                    }
                 }
             } else {
                 loans = [];
-                showToast('กรุณาเชื่อมต่อ Google Sheet ในเมนูตั้งค่า', true);
+                if (!silent) showToast('กรุณาเชื่อมต่อ Google Sheet ในเมนูตั้งค่า', true);
             }
 
             syncIcon.classList.remove('fa-spin');
@@ -709,6 +723,8 @@ function response(obj) {
                 });
                 loans.unshift(newRecord);
                 showToast('บันทึกลง Google Sheet สำเร็จ!');
+                // ดึงข้อมูลจริงจาก Sheet กลับมาซิงค์อัตโนมัติ
+                setTimeout(() => fetchData(true), 1500);
             } catch (err) {
                 showToast('เกิดข้อผิดพลาดในการบันทึก', true);
             }
@@ -744,6 +760,7 @@ function response(obj) {
                     body: JSON.stringify({ action: 'toggleStatus', id: id, status: newStatus })
                 });
                 showToast(newStatus === 'paid' ? 'ทำเครื่องหมายชำระคืนแล้ว' : 'เปลี่ยนกลับเป็นค้างชำระ');
+                setTimeout(() => fetchData(true), 1500);
             } catch (err) {
                 showToast('อัปเดตสถานะใน Google Sheet ไม่สำเร็จ', true);
             }
@@ -767,34 +784,11 @@ function response(obj) {
                     body: JSON.stringify({ action: 'delete', id: id })
                 });
                 showToast('ลบรายการเรียบร้อยแล้ว');
+                setTimeout(() => fetchData(true), 1500);
             } catch (err) {
                 showToast('ลบข้อมูลใน Google Sheet ไม่สำเร็จ', true);
             }
 
-            renderTable();
-            renderDashboard();
-        }
-
-        // ลบรายการ
-        async function deleteLoan(id) {
-            // ใช้การลบโดยตรงและแจ้งเตือน Toast (หลีกเลี่ยงการใช้ confirm())
-            loans = loans.filter(item => String(item.id) !== String(id));
-
-            if (gasUrl) {
-                try {
-                    await fetch(gasUrl, {
-                        method: 'POST',
-                        mode: 'no-cors',
-                        body: JSON.stringify({ action: 'delete', id: id })
-                    });
-                } catch (err) {
-                    showToast('ลบข้อมูลใน Google Sheet ไม่สำเร็จ', true);
-                }
-            } else {
-                localStorage.setItem('loan_records', JSON.stringify(loans));
-            }
-
-            showToast('ลบรายการเรียบร้อยแล้ว');
             renderTable();
             renderDashboard();
         }
@@ -956,9 +950,11 @@ function response(obj) {
             localStorage.setItem('loan_gas_url', gasUrl);
             updateDbStatusUI();
             fetchData();
+            startAutoSync();
         }
 
         function clearGasUrl() {
+            stopAutoSync();
             gasUrl = '';
             localStorage.removeItem('loan_gas_url');
             document.getElementById('gas-url-input').value = '';
