@@ -226,6 +226,30 @@
                 </div>
             </div>
 
+            <!-- การ์ดสรุปยอดดอกเบี้ยแบบละเอียด -->
+            <div class="bg-white p-5 rounded-2xl border border-slate-100 shadow-sm">
+                <div class="flex items-center justify-between mb-3">
+                    <h3 class="font-semibold text-slate-800 flex items-center gap-2">
+                        <i class="fa-solid fa-percent text-emerald-600"></i> สรุปยอดเงินดอกเบี้ย
+                    </h3>
+                    <span class="text-xs text-slate-400">อัปเดตจากสัญญาและการตัดดอก</span>
+                </div>
+                <div class="grid grid-cols-1 sm:grid-cols-3 gap-4">
+                    <div class="p-4 rounded-xl bg-emerald-50/70 border border-emerald-100">
+                        <p class="text-xs font-medium text-emerald-700">ดอกเบี้ยที่รับจริงแล้ว (ตัดดอก)</p>
+                        <h4 class="text-xl font-bold text-emerald-700 mt-1" id="stat-interest-received">฿0.00</h4>
+                    </div>
+                    <div class="p-4 rounded-xl bg-indigo-50/70 border border-indigo-100">
+                        <p class="text-xs font-medium text-indigo-700">ดอกเบี้ยรวมตามสัญญา</p>
+                        <h4 class="text-xl font-bold text-indigo-700 mt-1" id="stat-interest-expected">฿0.00</h4>
+                    </div>
+                    <div class="p-4 rounded-xl bg-amber-50/70 border border-amber-100">
+                        <p class="text-xs font-medium text-amber-700">ดอกเบี้ยค้างรับโดยประมาณ</p>
+                        <h4 class="text-xl font-bold text-amber-700 mt-1" id="stat-interest-remaining">฿0.00</h4>
+                    </div>
+                </div>
+            </div>
+
             <!-- กราฟและรายการล่าสุด -->
             <div class="grid grid-cols-1 lg:grid-cols-3 gap-6">
                 <!-- กราฟแท่งเปรียบเทียบเงินต้น vs ดอกเบี้ย -->
@@ -572,6 +596,21 @@ function doPost(e) {
       }
     }
   }
+
+  if (body.action === 'update') {
+    var sheet = getOrCreateSheet(SHEET_NAME, HEADERS);
+    var data = sheet.getDataRange().getValues();
+    var d = body.data;
+    for (var i = 1; i &lt; data.length; i++) {
+      if (String(data[i][0]) === String(d.id)) {
+        sheet.getRange(i + 1, 2, 1, 9).setValues([[
+          d.date, d.name, d.phone, d.principal,
+          d.rate, d.interest, d.total, d.status, d.note
+        ]]);
+        return response({ success: true, message: 'Updated' });
+      }
+    }
+  }
   
   if (body.action === 'delete') {
     var sheet = getOrCreateSheet(SHEET_NAME, HEADERS);
@@ -645,6 +684,56 @@ function response(obj) {
         <div class="bg-slate-800 text-white px-5 py-3 rounded-xl shadow-lg flex items-center gap-3 text-sm">
             <i id="toast-icon" class="fa-solid fa-circle-check text-emerald-400"></i>
             <span id="toast-msg">บันทึกข้อมูลสำเร็จ</span>
+        </div>
+    </div>
+
+    <!-- Modal แก้ไขรายการเงินกู้ -->
+    <div id="edit-modal" class="hidden fixed inset-0 z-50 bg-slate-900/60 backdrop-blur-sm flex items-center justify-center p-4">
+        <div class="bg-white w-full max-w-lg rounded-2xl shadow-2xl overflow-hidden max-h-[90vh] flex flex-col">
+            <div class="bg-indigo-600 px-6 py-4 text-white flex justify-between items-center">
+                <h3 class="font-bold text-lg flex items-center gap-2">
+                    <i class="fa-solid fa-pen-to-square"></i> แก้ไขรายการเงินกู้
+                </h3>
+                <button type="button" onclick="closeEditModal()" class="text-white/80 hover:text-white p-1">
+                    <i class="fa-solid fa-xmark text-xl"></i>
+                </button>
+            </div>
+            <form id="edit-loan-form" onsubmit="handleEditSubmit(event)" class="p-6 space-y-4 overflow-y-auto">
+                <input type="hidden" id="edit-id">
+                <input type="hidden" id="edit-status">
+                <div>
+                    <label class="block text-sm font-medium text-slate-700 mb-1">ชื่อ-นามสกุล ผู้กู้ <span class="text-red-500">*</span></label>
+                    <input type="text" id="edit-name" required class="w-full px-4 py-2.5 rounded-xl border border-slate-300 focus:ring-2 focus:ring-indigo-500 outline-none">
+                </div>
+                <div class="grid grid-cols-1 sm:grid-cols-2 gap-4">
+                    <div>
+                        <label class="block text-sm font-medium text-slate-700 mb-1">จำนวนเงินที่กู้ (บาท) <span class="text-red-500">*</span></label>
+                        <input type="text" inputmode="decimal" id="edit-principal" required oninput="formatNumberInput(this)" class="w-full px-4 py-2.5 rounded-xl border border-slate-300 focus:ring-2 focus:ring-indigo-500 outline-none">
+                    </div>
+                    <div>
+                        <label class="block text-sm font-medium text-slate-700 mb-1">อัตราดอกเบี้ย (%) <span class="text-red-500">*</span></label>
+                        <input type="number" id="edit-rate" required min="0" step="0.01" class="w-full px-4 py-2.5 rounded-xl border border-slate-300 focus:ring-2 focus:ring-indigo-500 outline-none">
+                    </div>
+                    <div>
+                        <label class="block text-sm font-medium text-slate-700 mb-1">วันที่ปล่อยกู้ <span class="text-red-500">*</span></label>
+                        <input type="date" id="edit-date" required class="w-full px-4 py-2.5 rounded-xl border border-slate-300 focus:ring-2 focus:ring-indigo-500 outline-none">
+                    </div>
+                    <div>
+                        <label class="block text-sm font-medium text-slate-700 mb-1">เบอร์โทรศัพท์</label>
+                        <input type="tel" id="edit-phone" class="w-full px-4 py-2.5 rounded-xl border border-slate-300 focus:ring-2 focus:ring-indigo-500 outline-none">
+                    </div>
+                </div>
+                <div>
+                    <label class="block text-sm font-medium text-slate-700 mb-1">หมายเหตุ</label>
+                    <textarea id="edit-note" rows="2" class="w-full px-4 py-2.5 rounded-xl border border-slate-300 focus:ring-2 focus:ring-indigo-500 outline-none"></textarea>
+                </div>
+                <div class="flex gap-3 pt-2">
+                    <button type="button" onclick="closeEditModal()" class="flex-1 py-2.5 border border-slate-300 text-slate-700 font-medium rounded-xl hover:bg-slate-50 transition-colors">ยกเลิก</button>
+                    <button type="submit" id="edit-submit-btn" class="flex-1 py-2.5 bg-indigo-600 hover:bg-indigo-700 text-white font-medium rounded-xl shadow-sm transition-colors flex items-center justify-center gap-2">
+                        <i class="fa-solid fa-save"></i> บันทึกการแก้ไข
+                    </button>
+                </div>
+            </form>
         </div>
     </div>
 
@@ -1081,6 +1170,84 @@ function response(obj) {
             renderDashboard();
         }
 
+        // เปิด Modal แก้ไขรายการเงินกู้
+        function openEditModal(id) {
+            const item = loans.find(l => String(l.id) === String(id));
+            if (!item) return;
+
+            document.getElementById('edit-id').value = item.id;
+            document.getElementById('edit-status').value = item.status || 'active';
+            document.getElementById('edit-name').value = item.name || '';
+            document.getElementById('edit-phone').value = item.phone || '';
+            const pInput = document.getElementById('edit-principal');
+            pInput.value = Number(item.principal || 0).toString();
+            formatNumberInput(pInput);
+            document.getElementById('edit-rate').value = item.rate ?? 0;
+            document.getElementById('edit-date').value = item.date ? String(item.date).split('T')[0] : '';
+            document.getElementById('edit-note').value = item.note || '';
+
+            document.getElementById('edit-modal').classList.remove('hidden');
+        }
+
+        // ปิด Modal แก้ไขรายการเงินกู้
+        function closeEditModal() {
+            document.getElementById('edit-modal').classList.add('hidden');
+        }
+
+        // บันทึกการแก้ไขรายการเงินกู้
+        async function handleEditSubmit(e) {
+            e.preventDefault();
+            if (!gasUrl) {
+                showToast('กรุณาเชื่อมต่อ Google Sheet ก่อนบันทึกการแก้ไข', true);
+                return;
+            }
+
+            const btn = document.getElementById('edit-submit-btn');
+            btn.disabled = true;
+            btn.innerHTML = '<i class="fa-solid fa-spinner fa-spin"></i> กำลังบันทึก...';
+
+            const id = document.getElementById('edit-id').value;
+            const principal = parseFloat((document.getElementById('edit-principal').value || '0').replace(/,/g, '')) || 0;
+            const rate = parseFloat(document.getElementById('edit-rate').value) || 0;
+            const interest = principal * (rate / 100);
+
+            const updatedRecord = {
+                id: id,
+                date: document.getElementById('edit-date').value,
+                name: document.getElementById('edit-name').value.trim(),
+                phone: document.getElementById('edit-phone').value.trim(),
+                principal: principal,
+                rate: rate,
+                interest: interest,
+                total: principal + interest,
+                status: document.getElementById('edit-status').value,
+                note: document.getElementById('edit-note').value.trim()
+            };
+
+            const idx = loans.findIndex(l => String(l.id) === String(id));
+            if (idx !== -1) loans[idx] = updatedRecord;
+
+            try {
+                await fetch(gasUrl, {
+                    method: 'POST',
+                    mode: 'no-cors',
+                    headers: { 'Content-Type': 'application/json' },
+                    body: JSON.stringify({ action: 'update', data: updatedRecord })
+                });
+                showToast('แก้ไขข้อมูลเรียบร้อยแล้ว');
+                setTimeout(() => fetchData(true), 1500);
+            } catch (err) {
+                showToast('ไม่สามารถบันทึกการแก้ไขลง Google Sheet ได้', true);
+            }
+
+            btn.disabled = false;
+            btn.innerHTML = '<i class="fa-solid fa-save"></i> บันทึกการแก้ไข';
+            closeEditModal();
+            renderTable();
+            renderDashboard();
+            populateLoanDropdown();
+        }
+
         // แสดงผลตาราง
         function renderTable() {
             const tbody = document.getElementById('loan-table-body');
@@ -1120,6 +1287,10 @@ function response(obj) {
                         <td class="px-4 py-3 text-right font-bold text-slate-900">${formatCurrency(item.total)}</td>
                         <td class="px-4 py-3 text-center whitespace-nowrap">${statusBadge}</td>
                         <td class="px-4 py-3 text-center whitespace-nowrap space-x-1">
+                            <button onclick="openEditModal('${item.id}')" title="แก้ไขรายการ"
+                                class="p-2 rounded-lg bg-indigo-50 text-indigo-600 hover:bg-indigo-100 transition-colors text-xs">
+                                <i class="fa-solid fa-pen"></i>
+                            </button>
                             <button onclick="toggleStatus('${item.id}')" title="เปลี่ยนสถานะ"
                                 class="p-2 rounded-lg text-xs font-medium transition-colors ${isPaid ? 'bg-slate-100 text-slate-600 hover:bg-slate-200' : 'bg-emerald-50 text-emerald-600 hover:bg-emerald-100'}">
                                 <i class="fa-solid ${isPaid ? 'fa-rotate-left' : 'fa-check'}"></i>
@@ -1233,6 +1404,13 @@ function response(obj) {
                 totalPrincipalPaid += Number(p.principalPaid) || 0;
                 totalInterestPaid += Number(p.interestPaid) || 0;
             });
+
+            // อัปเดตการ์ดสรุปยอดเงินดอกเบี้ย
+            const remainingInterest = Math.max(0, totalInterest - totalInterestPaid);
+            document.getElementById('stat-interest-received').innerText = formatCurrency(totalInterestPaid);
+            document.getElementById('stat-interest-expected').innerText = formatCurrency(totalInterest);
+            document.getElementById('stat-interest-remaining').innerText = formatCurrency(remainingInterest);
+
             const totalInflow = totalPrincipalPaid + totalInterestPaid;
             const netDiff = totalInflow - totalPrincipal;
 
